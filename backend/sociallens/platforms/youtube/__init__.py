@@ -23,7 +23,7 @@ class YoutubeAdapter(PlatformAdapter):
     risk_level = "low"
     rate_limit = RateLimit(interval_s=2.0, jitter_s=1.0, page_loads=40)
     capabilities = {
-        "echo": Capability("echo", "call", "Round-trip through a YouTube tab", 30000),
+        "echo": Capability("echo", "call", "Round-trip through a YouTube tab", 30000, internal=True),
         "search_posts": Capability("search_posts", "navigate", "Search videos", 60000),
         "search_users": Capability("search_users", "navigate", "Search channels", 60000),
         "get_post": Capability("get_post", "navigate", "Video detail by video id", 60000),
@@ -33,7 +33,7 @@ class YoutubeAdapter(PlatformAdapter):
         "get_feed": Capability("get_feed", "navigate", "Home recommendations", 60000),
         "get_replies": Capability("get_replies", "navigate", "Replies under one comment via its replies continuation", 90000),
         "get_trending": Capability("get_trending", "navigate", "Trending videos (/feed/trending)", 60000),
-        "get_streams": Capability("get_streams", "navigate", "streamingData of a video (progressive mp4 urls) for download", 60000),
+        "get_streams": Capability("get_streams", "navigate", "streamingData of a video (progressive mp4 urls) for download", 60000, internal=True),
     }
 
     def build_params(self, action: str, params: dict[str, Any]) -> dict[str, Any]:

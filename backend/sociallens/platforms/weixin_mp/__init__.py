@@ -27,7 +27,7 @@ class WeixinMpAdapter(PlatformAdapter):
     risk_level = "high"
     rate_limit = RateLimit(interval_s=6.0, jitter_s=3.0, page_loads=12)
     capabilities = {
-        "echo": Capability("echo", "call", "Round-trip through a logged-in 公众号后台 tab", 30000),
+        "echo": Capability("echo", "call", "Round-trip through a logged-in 公众号后台 tab", 30000, internal=True),
         "search_users": Capability("search_users", "call", "Search any 公众号 by name (backend searchbiz); id = fakeid", 30000),
         "get_user": Capability("get_user", "call", "Account card by exact name or alias (backend searchbiz)", 30000),
         "get_user_posts": Capability("get_user_posts", "call", "Published articles of any 公众号 by fakeid (backend appmsg), 5 per page", 30000),

@@ -21,7 +21,7 @@ class RedditAdapter(PlatformAdapter):
     risk_level = "medium"
     rate_limit = RateLimit(interval_s=2.0, jitter_s=1.0, page_loads=40)
     capabilities = {
-        "echo": Capability("echo", "call", "Round-trip through a Reddit tab", 30000),
+        "echo": Capability("echo", "call", "Round-trip through a Reddit tab", 30000, internal=True),
         "search_posts": Capability("search_posts", "call", "Search posts (order: relevance | hot | top | new | comments)", 30000),
         "search_users": Capability("search_users", "call", "Search users", 30000),
         "get_post": Capability("get_post", "call", "Post by id (t3 id, with or without the t3_ prefix)", 30000),

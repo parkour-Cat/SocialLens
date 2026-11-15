@@ -43,7 +43,7 @@ class LinkedinAdapter(PlatformAdapter):
     risk_level = "high"
     rate_limit = RateLimit(interval_s=6.0, jitter_s=3.0, page_loads=8)
     capabilities = {
-        "echo": Capability("echo", "call", "Round-trip through a LinkedIn tab", 30000),
+        "echo": Capability("echo", "call", "Round-trip through a LinkedIn tab", 30000, internal=True),
         "search_users": Capability("search_users", "call", "People search (dash search clusters; typeahead fallback)", 45000),
         "get_post": Capability("get_post", "call", "Post by activity id (urn:li:activity:{id}) with its highlighted comments", 45000),
         "get_comments": Capability("get_comments", "navigate", "Comments of a post (the classic post page; 加载更多评论 pages)", 60000),

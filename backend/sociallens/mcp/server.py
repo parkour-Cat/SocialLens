@@ -21,16 +21,19 @@ DEFAULT_URL = "http://127.0.0.1:17800"
 TIMEOUT_S = 240.0  # page-level tasks can take a while (navigate + scroll); the backend has its own per-task timeout
 
 INSTRUCTIONS = """SocialLens exposes the user's own logged-in social media accounts (running in their Chrome
-extension) as data tools. Platform ids: bilibili, xiaohongshu, douyin, kuaishou, weixin_mp (公众号),
-x, youtube, weixin_channels (视频号, backend-only, no public browsing). Call `list_platforms` first to see which
-are logged in; if a platform is not logged in, tell the user the login_url / login_hint from that result
-and stop. Never try to work around captchas, risk control or login walls: a `captcha_required`
+extension) as data tools. Call `list_platforms` first: it gives every platform id, which are logged in, and which
+actions each supports. If a platform is not logged in, tell the user the login_url / login_hint from that
+result and stop. Never try to work around captchas, risk control or login walls: a `captcha_required`
 error means the user must handle it in the browser, then call `resume`.
 
 Lists return {items, cursor, total}: pass `cursor` back to get the next page. Cursors are short-lived
 (they pin a browser tab); a `cursor_expired` error means start again from page 1. 小红书 ids need the
 `xsec_token` that came with the item that referenced them. Each call drives a real browser tab, so
 requests are rate limited per platform; expect a few seconds each.
+
+The common actions (search, get_post, get_comments, get_user ...) have their own tools and work the same
+on every platform. A platform's `extra_actions` in list_platforms are specific to it: read their params
+with `get_capabilities`, then call them with `run_action`.
 
 Users usually paste links, often the apps' share short links: `resolve` turns any link into platform + id
 (+ xsec_token), and `comment_digest` takes the link directly."""
@@ -68,6 +71,20 @@ class Backend:
         return payload
 
 
+def _compact_platform(p: dict[str, Any], logged_in: bool | None) -> dict[str, Any]:
+    caps = [c for c in p.get("capabilities") or [] if isinstance(c, dict) and not c.get("internal")]
+    return {
+        "id": p.get("id"),
+        "name": p.get("name"),
+        "logged_in": logged_in,
+        "login_url": p.get("login_url"),
+        "login_hint": p.get("login_hint"),
+        "risk_level": p.get("risk_level"),
+        "actions": [c["action"] for c in caps if c.get("standard")],
+        "extra_actions": [c["action"] for c in caps if not c.get("standard")],
+    }
+
+
 def build_server(base_url: str | None = None) -> MCPServer:
     backend = Backend(base_url or os.environ.get("SOCIALLENS_URL") or DEFAULT_URL)
     server = MCPServer("sociallens", instructions=INSTRUCTIONS, version="0.1.0")
@@ -78,20 +95,24 @@ def build_server(base_url: str | None = None) -> MCPServer:
     async def status() -> dict[str, Any]:
         return await backend.call("GET", "/api/v1/status")
 
-    @server.tool(description="All platforms with id, name, login_url, login_hint, logged_in and capability names. Call this first.")
+    @server.tool(description="All platforms, one compact entry each: id, name, logged_in, login_url, login_hint, risk_level, actions (common actions, each with its own tool) and extra_actions (specific to this platform: see get_capabilities, call with run_action). Call this first.")
     async def list_platforms() -> dict[str, Any]:
         platforms = await backend.call("GET", "/api/v1/platforms")
         state = await backend.call("GET", "/api/v1/status")
         logged = (state.get("data") or {}).get("platforms") or {}
         items = platforms.get("data") or []
-        for p in items if isinstance(items, list) else []:
-            if isinstance(p, dict):
-                p["logged_in"] = (logged.get(p.get("id")) or {}).get("logged_in")
+        # Compact on purpose: this list grows with every platform and lands in the model's context
+        # on every session. Rate limits, domains and per-action detail are in get_capabilities.
+        platforms["data"] = [_compact_platform(p, (logged.get(p.get("id")) or {}).get("logged_in")) for p in items if isinstance(p, dict)]
         return platforms
 
-    @server.tool(description="Capabilities (actions, strategy, timeouts) of one platform.")
+    @server.tool(description="One platform in full: every action with its description, params (for extra_actions), strategy (call = request in an open tab, navigate = opens a page, slower and counts against the page-load budget) and timeout, plus the rate limit.")
     async def get_capabilities(platform: str) -> dict[str, Any]:
-        return await backend.call("GET", f"/api/v1/{platform}/capabilities")
+        out = await backend.call("GET", f"/api/v1/{platform}/capabilities")
+        data = out.get("data")
+        if isinstance(data, dict):
+            data["capabilities"] = [c for c in data.get("capabilities") or [] if not c.get("internal")]
+        return out
 
     @server.tool(description="Resume a platform queue that paused itself after captcha_required / rate_limited, once the user has dealt with it in the browser.")
     async def resume(platform: str) -> dict[str, Any]:
@@ -198,6 +219,10 @@ Rules: quote comments verbatim and mark quotes as quotes; never invent comments 
     @server.tool(description="Collect many pages of a list action in one call: action is one of search_posts / search_users / get_comments / get_replies / get_user_posts / get_feed / get_trending, params are that action's params (keyword, post_id, user_id, comment_id, xsec_token...). Pages until `limit` items (default 100, max 1000), the end of the list, or max_pages. Result: items, count, pages, complete, stopped_by (limit|no_more|max_pages|error), error. Prefer this over looping cursors yourself.")
     async def collect(platform: str, action: str, params: dict[str, Any] | None = None, limit: int = 100, max_pages: int = 20, wait: bool = True, wait_s: float = 900) -> dict[str, Any]:
         return await backend.call("POST", f"/api/v1/{platform}/collect", body={"action": action, "params": params or {}, "limit": limit, "max_pages": max_pages, "wait": wait, "wait_s": wait_s})
+
+    @server.tool(description="Run an action specific to one platform: one of the extra_actions list_platforms shows for it (get_capabilities gives its params). params is that action's params; for lists pass cursor in params to get the next page. The common actions have their own tools; use those instead.")
+    async def run_action(platform: str, action: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        return await backend.call("POST", f"/api/v1/{platform}/actions/{action}", body={"params": params or {}})
 
     # ---- downloads -----------------------------------------------------------------
 

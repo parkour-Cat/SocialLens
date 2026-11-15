@@ -21,7 +21,7 @@ class BilibiliAdapter(PlatformAdapter):
     risk_level = "low"
     rate_limit = RateLimit(interval_s=2.0, jitter_s=1.0, page_loads=40)
     capabilities = {
-        "echo": Capability("echo", "call", "Round-trip through a logged-in B 站 tab", 30000),
+        "echo": Capability("echo", "call", "Round-trip through a logged-in B 站 tab", 30000, internal=True),
         "search_posts": Capability("search_posts", "call", "Search videos by keyword (order: totalrank|click|pubdate|dm|stow)", 30000),
         "search_users": Capability("search_users", "call", "Search users by keyword", 30000),
         "get_post": Capability("get_post", "call", "Video detail by BV id or aid", 30000),
@@ -30,7 +30,7 @@ class BilibiliAdapter(PlatformAdapter):
         "get_user_posts": Capability("get_user_posts", "call", "Videos uploaded by a user, newest first", 30000),
         "get_replies": Capability("get_replies", "call", "Replies under one comment (root rpid), paged", 30000),
         "get_trending": Capability("get_trending", "call", "Popular videos (综合热门), paged", 30000),
-        "get_play_url": Capability("get_play_url", "call", "Stream URLs of one page (cid) of a video: mode=dash (video+audio, needs ffmpeg) or mp4", 30000),
+        "get_play_url": Capability("get_play_url", "call", "Stream URLs of one page (cid) of a video: mode=dash (video+audio, needs ffmpeg) or mp4", 30000, internal=True),
     }
 
     def build_params(self, action: str, params: dict[str, Any]) -> dict[str, Any]:

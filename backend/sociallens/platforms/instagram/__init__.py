@@ -23,7 +23,7 @@ class InstagramAdapter(PlatformAdapter):
     risk_level = "high"
     rate_limit = RateLimit(interval_s=5.0, jitter_s=3.0, page_loads=10)
     capabilities = {
-        "echo": Capability("echo", "call", "Round-trip through an Instagram tab", 30000),
+        "echo": Capability("echo", "call", "Round-trip through an Instagram tab", 30000, internal=True),
         "search_posts": Capability("search_posts", "navigate", "Keyword search (posts / reels grid)", 60000),
         "search_users": Capability("search_users", "navigate", "Accounts from the search panel (typed like a user; no paging)", 60000),
         "get_post": Capability("get_post", "navigate", "Post or reel by shortcode (/p/{code}/, /reel/{code}/)", 60000),

@@ -39,6 +39,7 @@ EXPECTED_TOOLS = {
     "list_downloads",
     "comment_digest",
     "resolve",
+    "run_action",
 }
 
 
@@ -96,9 +97,11 @@ async def test_tools_and_system_calls(backend_url):
             ids = {p["id"]: p for p in platforms["data"]}
             assert {"bilibili", "xiaohongshu", "douyin", "youtube", "x"} <= set(ids)
             assert ids["youtube"]["login_url"] and not ids["youtube"]["logged_in"]  # None: no extension connected
+            assert "get_comments" in ids["bilibili"]["actions"] and "echo" not in ids["bilibili"]["actions"]
 
             caps = _payload(await session.call_tool("get_capabilities", {"platform": "bilibili"}))
             assert "search_posts" in json.dumps(caps)
+            assert not any(c["internal"] for c in caps["data"]["capabilities"])
 
             prompts = {pr.name: pr for pr in (await session.list_prompts()).prompts}
             assert {a.name for a in prompts["analyze_comments"].arguments} >= {"link"}
@@ -130,6 +133,11 @@ async def test_data_tool_errors_without_extension(backend_url):
 
             res = await session.call_tool("search", {"platform": "bilibili", "keyword": "x", "type": "video"})
             assert res.is_error and "type must be" in res.content[0].text
+
+            res = await session.call_tool("run_action", {"platform": "bilibili", "action": "echo"})
+            assert res.is_error and "unsupported" in res.content[0].text
+            res = await session.call_tool("run_action", {"platform": "bilibili", "action": "get_post", "params": {"id": "BV1xx"}})
+            assert res.is_error and "extension_offline" in res.content[0].text
 
 
 async def test_resources(backend_url):

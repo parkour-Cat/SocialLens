@@ -28,7 +28,7 @@ class XiaohongshuAdapter(PlatformAdapter):
     risk_level = "high"
     rate_limit = RateLimit(interval_s=4.0, jitter_s=2.0, page_loads=12)
     capabilities = {
-        "echo": Capability("echo", "call", "Round-trip through a logged-in 小红书 tab", 30000),
+        "echo": Capability("echo", "call", "Round-trip through a logged-in 小红书 tab", 30000, internal=True),
         "search_posts": Capability("search_posts", "navigate", "Search notes by keyword (site's own search page)", 60000),
         "search_users": Capability("search_users", "navigate", "Search users by keyword", 60000),
         "get_post": Capability("get_post", "navigate", "Note detail; needs xsec_token from a list/search result", 60000),

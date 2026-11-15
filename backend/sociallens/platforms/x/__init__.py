@@ -22,7 +22,7 @@ class XAdapter(PlatformAdapter):
     risk_level = "medium"
     rate_limit = RateLimit(interval_s=3.0, jitter_s=1.5, page_loads=20)
     capabilities = {
-        "echo": Capability("echo", "call", "Round-trip through a logged-in X tab", 30000),
+        "echo": Capability("echo", "call", "Round-trip through a logged-in X tab", 30000, internal=True),
         "search_posts": Capability("search_posts", "navigate", "Search posts (f=live latest, f=top)", 60000),
         "search_users": Capability("search_users", "navigate", "Search users", 60000),
         "get_post": Capability("get_post", "navigate", "Post detail by id", 60000),

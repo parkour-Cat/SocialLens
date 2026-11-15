@@ -23,7 +23,7 @@ class KuaishouAdapter(PlatformAdapter):
     risk_level = "medium"
     rate_limit = RateLimit(interval_s=4.0, jitter_s=2.0, page_loads=20)
     capabilities = {
-        "echo": Capability("echo", "call", "Round-trip through a logged-in 快手 tab", 30000),
+        "echo": Capability("echo", "call", "Round-trip through a logged-in 快手 tab", 30000, internal=True),
         "search_posts": Capability("search_posts", "navigate", "Search videos by keyword", 60000),
         "search_users": Capability("search_users", "navigate", "Search users by keyword", 60000),
         "get_post": Capability("get_post", "navigate", "Video detail by photoId", 60000),

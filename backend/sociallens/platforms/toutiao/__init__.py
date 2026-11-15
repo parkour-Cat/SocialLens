@@ -23,7 +23,7 @@ class ToutiaoAdapter(PlatformAdapter):
     risk_level = "medium"
     rate_limit = RateLimit(interval_s=4.0, jitter_s=2.0, page_loads=12)
     capabilities = {
-        "echo": Capability("echo", "call", "Round-trip through a 头条 tab", 30000),
+        "echo": Capability("echo", "call", "Round-trip through a 头条 tab", 30000, internal=True),
         "search_posts": Capability("search_posts", "navigate", "Search 资讯 (articles) on so.toutiao.com", 60000),
         "get_post": Capability("get_post", "navigate", "Article by group id (/article/{id}/); a full URL also works", 60000),
         "get_comments": Capability("get_comments", "navigate", "Comments of an article (later pages open the comment drawer)", 60000),

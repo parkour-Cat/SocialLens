@@ -228,6 +228,27 @@ async def get_feed(request: Request, platform: str, cursor: str | None = None):
     return await _run(request, platform, "get_feed", {"cursor": cursor}, kind="posts")
 
 
+class ActionBody(BaseModel):
+    params: dict[str, Any] = {}
+
+
+@router.post("/{platform}/actions/{action}")
+async def run_action(request: Request, platform: str, action: str, body: ActionBody | None = None):
+    """Run any action a platform declares (see /{platform}/capabilities: its params and description),
+    including platform-specific ones that have no route of their own. Lists come back as
+    {items, cursor, total} like the other routes; pass cursor in params for the next page.
+    Internal plumbing actions are refused."""
+    adapter = _adapter(request, platform)
+    cap = adapter.capability(action)
+    if cap is None or cap.internal:
+        actions = [c.action for c in adapter.capabilities.values() if not c.internal]
+        raise SocialLensError(ErrorCode.UNSUPPORTED, f"{platform} has no action {action}", {"actions": actions})
+    # "_..." keys steer routing inside the backend (_instance, _strategy) and allow_anonymous is a
+    # dev header; neither may come in through params.
+    params = {k: v for k, v in (body.params if body else {}).items() if not k.startswith("_") and k != "allow_anonymous"}
+    return await _run(request, platform, action, params, kind=cap.item_kind)
+
+
 # ---- downloads ---------------------------------------------------------------------
 
 

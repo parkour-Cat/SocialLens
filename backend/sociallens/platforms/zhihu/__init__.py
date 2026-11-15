@@ -22,7 +22,7 @@ class ZhihuAdapter(PlatformAdapter):
     risk_level = "high"
     rate_limit = RateLimit(interval_s=4.0, jitter_s=2.0, page_loads=12)
     capabilities = {
-        "echo": Capability("echo", "call", "Round-trip through a logged-in 知乎 tab", 30000),
+        "echo": Capability("echo", "call", "Round-trip through a logged-in 知乎 tab", 30000, internal=True),
         "search_posts": Capability("search_posts", "navigate", "Search content (answers, articles, questions)", 60000),
         "search_users": Capability("search_users", "navigate", "Search people", 60000),
         "get_post": Capability("get_post", "navigate", "Answer (question/{qid}/answer/{aid} or answer id), article (p/{id}) or question (question/{id})", 60000),

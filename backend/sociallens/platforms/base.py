@@ -26,12 +26,45 @@ class RateLimit:
     window_s: float = 600.0
 
 
+# Actions every platform maps the same way, each with its own REST route and MCP tool, and the
+# cache table (kind) their results go to. Anything else a platform declares is platform-specific:
+# reachable through POST /{platform}/actions/{action} and the MCP `run_action` tool, so a new kind
+# of platform adds capabilities, not tools.
+STANDARD_ACTIONS: dict[str, str | None] = {
+    "search_posts": "posts",
+    "search_users": "users",
+    "get_post": "posts",
+    "get_comments": "comments",
+    "get_replies": "comments",
+    "get_user": "users",
+    "get_user_posts": "posts",
+    "get_feed": "posts",
+    "get_trending": None,  # posts on some platforms, topics on others
+}
+
+
 @dataclass(frozen=True)
 class Capability:
     action: str
     strategy: Strategy = "call"
     description: str = ""
     timeout_ms: int = 30000
+    # Platform-specific actions only: param name -> one-line hint, shown by get_capabilities so an
+    # AI can call the action without reading the adapter. Standard actions document their params
+    # on their own route / tool.
+    params: dict[str, str] = field(default_factory=dict)
+    # Cache table for a platform-specific action's items: posts | users | comments | None.
+    kind: str | None = None
+    # Plumbing (echo, stream URLs for downloads, dev probes): never exposed as an action to call.
+    internal: bool = False
+
+    @property
+    def standard(self) -> bool:
+        return self.action in STANDARD_ACTIONS
+
+    @property
+    def item_kind(self) -> str | None:
+        return STANDARD_ACTIONS[self.action] if self.standard else self.kind
 
 
 class PlatformAdapter:
@@ -100,6 +133,10 @@ class PlatformAdapter:
                     "strategy": c.strategy,
                     "description": c.description,
                     "timeout_ms": c.timeout_ms,
+                    "standard": c.standard,
+                    "internal": c.internal,
+                    **({"params": dict(c.params)} if c.params else {}),
+                    **({"kind": c.kind} if c.kind else {}),
                 }
                 for c in self.capabilities.values()
             ],
