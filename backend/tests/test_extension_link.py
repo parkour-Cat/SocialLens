@@ -284,3 +284,14 @@ def test_page_load_budget_delays_fresh_navigations(client, app):
         assert "page_loads_in_window" in q and q["budget_wait_s"] == 0
     finally:
         adapter.rate_limit = original
+
+
+def test_status_reports_extension_version_and_action_warnings(client):
+    with _open(client) as ws:
+        _auth(ws, version="0.0.9", actions={"bilibili": ["get_post"]})
+        warnings = client.get("/api/v1/status").json()["data"]["extension"]["warnings"]
+        codes = {w["code"] for w in warnings}
+        assert "version_mismatch" in codes
+        assert "missing_actions" in codes
+        ma = next(w for w in warnings if w["code"] == "missing_actions")
+        assert "bilibili" in ma["missing"] and "search_posts" in ma["missing"]["bilibili"]

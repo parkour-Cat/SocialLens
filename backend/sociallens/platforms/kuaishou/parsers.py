@@ -252,22 +252,8 @@ def parse_get_comments(raw: Any) -> dict:
         for sc in c.get("subComments") or []:
             if isinstance(sc, dict):
                 items.append(_comment(sc, post_id, parent_id=str(c.get("commentId"))))
-    return _list_result(items, _more(d, len(items)) if items else False, _tab(raw), total=_count(d.get("commentCount") or d.get("commentCountV2")))
-
-
-def parse_get_replies(raw: Any) -> dict:
-    """GraphQL visionSubCommentList: subComments[] under rootCommentId, pcursor for more."""
-    if _ended(raw):
-        return _list_result([], False, None)
-    d = _data(raw, "visionSubCommentList")
-    root = str(raw.get("_comment_id") or "") if isinstance(raw, dict) else ""
-    rb = raw.get("request_body") if isinstance(raw, dict) else None
-    post_id = rb.split('"photoId":"')[1].split('"')[0] if rb and '"photoId":"' in rb else ""
-    if not root and rb and '"rootCommentId":"' in rb:
-        root = rb.split('"rootCommentId":"')[1].split('"')[0]
-    items = [_comment(c, post_id, parent_id=root) for c in d.get("subComments") or [] if isinstance(c, dict)]
-    out = _list_result(items, _more(d, len(items)) if items else False, _tab(raw))
-    if out.get("cursor") and isinstance(raw, dict) and raw.get("_snippet"):
-        out["cursor"] = encode_cursor({"tab": _tab(raw), "snippet": raw["_snippet"]})
-    return out
+    total = _count(d.get("commentCount"))
+    if total is None:
+        total = _count(d.get("commentCountV2"))
+    return _list_result(items, _more(d, len(items)) if items else False, _tab(raw), total=total)
 

@@ -28,17 +28,45 @@
 分析一下这个视频的评论区，观众主要在聊什么 https://b23.tv/xxxxxxx
 ```
 
-App 里"分享"复制出来的短链接（b23.tv、xhslink.com、v.douyin.com……）、网页地址、BV 号都可以。Claude 会调用 `comment_digest` 拉最多 200 条评论（自动翻页，只留文字、点赞和时间），然后写一份分析。想要固定结构的报告，用 MCP 提示词：在 Claude Code 里输入 `/mcp__sociallens__analyze_comments 链接`，报告包括：
+App 分享短链（b23.tv、xhslink.com、v.douyin.com 等）、网页地址和 BV 号都可以。`comment_digest` 默认每篇最多读 200 条记录或 20 页，先到即停。需要更大样本可指定 `limit=500, max_pages=40`。摘要会生成统计并保留评论文字、点赞、时间、昵称等信息。使用云端模型时，客户端可能将这些内容发送给模型。
 
-> - **样本**：读了多少条、占总评论数多少、时间跨度、点赞是不是集中在少数几条上
-> - **整体评价**：正面、负面、中性大致各占多少，以及有多确定
-> - **主要话题**：三到六个，每个附一两句评论原话和点赞数
-> - **观众的问题**：大家在问作者什么、想看什么
-> - **争议**：观点对立的地方，两边各说了什么
+想知道一条高赞留言能否代表更多观众的需求，可以用 [comment-insights Skill](docs/skills/comment-insights.md)。它会同时查看高赞和其余留言，用原话和本次摘要中的编号标明依据。可先用[模拟评论](docs/skills/examples/tutorial.json)试跑，无需连接社媒平台。
 
-它只引用真实评论的原话，不编造内容，也不会列出评论者的名字。小红书、抖音、YouTube、X、Reddit 等平台的链接同样能用。
+```text
+$comment-insights 读取 docs/skills/examples/tutorial.json。观众反复问什么？我下期应该讲什么？
+$comment-insights 读取 docs/skills/examples/series/ 下的作品列表和评论摘要。哪几期有人问字幕导出？都在问 Mac 和 SRT 吗？
+```
+
+在 Codex 中用 `$comment-insights`，Claude Code 中用 `/comment-insights`。分析真实帖子需要[接入 MCP](#mcp)。已有的 MCP 提示词 `/mcp__sociallens__analyze_comments 链接` 也能独立分析单篇作品。
+
+**其他几期也有人问吗？** 提供多条链接，或给一条作品链接并让 Skill 查同一作者的相关作品。自动选取时默认看作者作品列表第一页，含起始作品最多 3 篇。[跨作品核查](docs/skills/comment-insights.md#其他几期也有人问吗)会按作品去重，逐篇标明原话、样本量和采集限制。不同作品的账号编号不能合起来统计人数。
+
+**作者后来讲过了吗？** 推荐选题前，Skill 会核对已有投稿列表，按留言时间区分新作发布前后的提问。比如作者发了素材网站推荐，旧课下仍有人求同款练习文件。可以先补跟练包，暂缓重拍。[试用后续投稿样本](docs/skills/examples/follow-up/)。
+
+**评论很少时能判断什么？** 一条具体的报错就值得核实。若有文字的一级评论不足 20 条，或留言集中在同一账号、同一串对话或同一模板，Skill 和提示词会列出具体线索，省略情感比例和选题排名。20 条是保守的展示规则。多一句“路过”不会让选题更有依据。可以用[楼中楼样本](docs/skills/examples/small-thread.json)试试。
+
+**5 条请求一定比 3 条更值得回应吗？** 在[同名与改名样本](docs/skills/examples/accounts.json)中，5 条调色请求来自同一账号，3 条字幕导出问题来自 3 个同名账号。摘要用仅本次有效的 `author_ref` 区分账号，缺失时只按留言条数描述。报告用原话、赞数和留言编号说明依据，默认省略昵称，结论只适用于本次样本。
 
 除了评论区，同一套工具还能让 AI 跨平台搜同一个话题、看某个账号最近发了什么、追踪几条帖子的数据变化，也能把结果导出成 Excel 自己看。
+
+## 从评论复盘到两版稿件
+
+把你写好的文章或评论复盘交给 [platform-drafts](docs/skills/platform-drafts.md)。它按目标平台核对公开规则和推荐入口，提供[14 个平台的改写示例与效果复盘方法](docs/skills/platform-research.md)。小红书版给出标题、正文和分图文案，B 站版给出简介、分镜和口播。可以先用[同一份素材](docs/skills/examples/platform-drafts/source.md)试跑。
+
+也可以直接把作品链接、BV 号或评论摘要和写稿要求放在同一句话里。所有版本共用一份评论样本。[摄影示例](docs/skills/platform-drafts.md#从评论复盘接着写)可离线试用，包含小红书视频和抖音短片的完整稿件。
+
+```text
+$platform-drafts 读取 docs/skills/examples/platform-drafts/source.md，写一篇小红书图文和一份 B 站视频稿。两版都要说清楚本次只读了 80 条的原因。
+$platform-drafts 只看 docs/skills/examples/chair-study/comments.json，选个问题写成小红书和抖音视频稿。周末我打算用手机拍老椅子，同角度对比侧光和正面光，还没有结果。
+```
+
+想保留自己的口吻，可以给几篇旧稿，或指定自己的账号让它取样。[按账号改稿示例](docs/skills/platform-drafts.md#按自己的账号写)会把作者常用的写法、观众问的问题和作品表现分开看。只有旧标题时，口播会标明是新拟的。
+
+想先看同行怎么写，可指定目标平台和时间范围做[同题研究](docs/skills/platform-drafts.md#先看同类作品再决定怎么写)。搜索用来发现题材，作者页用来对照同类作品。先试试[离线样本](docs/skills/examples/peer-study/)，查实时内容再[接入 MCP](#mcp)。
+
+发布后，把实际用的版本和匿名统计交给它，看看[上次的改动值不值得保留](docs/skills/platform-drafts.md#发布后复盘)。只有公开指标时可以核对变化，无法据此计算曝光或留存。
+
+Claude Code 中用 `/platform-drafts`。文案可按你的字数、标签和用词要求做本地检查。当前只交付分析和待审核稿件，未接入平台草稿箱，不会上传或发布。
 
 ## 适合做什么
 
@@ -46,7 +74,7 @@ App 里"分享"复制出来的短链接（b23.tv、xhslink.com、v.douyin.com…
 
 - 搜一个关键词、翻一条帖子的评论、看某个账号的主页和作品，在控制台里点，或者让 Claude 之类的 AI 通过 MCP 去查。
 - 同一个话题在几个平台上并排看。
-- 跟踪少量帖子、账号的数据变化（每次查询都会记下指标快照）。
+- 跟踪少量帖子、账号的数据变化。首次读到非空指标和后续观测到指标变化时会保存快照。
 - 给选题、竞品分析、内容研究攒素材，几百到几千条的量级。
 - 把自己能看到的视频、图片下载下来留档。
 
@@ -88,7 +116,7 @@ Chrome 扩展在你已登录的标签页里拦截和执行站点自己的请求�
 | <img src="docs/assets/logos/linkedin.png" width="16" alt=""> LinkedIn | – | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – | 未验证 |
 | <img src="docs/assets/logos/toutiao.png" width="16" alt=""> 今日头条 | ✓ | – | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
-打勾的都经过真实浏览器验证并有 parser 测试。空的是平台网页端没有对应入口，或老接口已下线。每个平台的接口映射、翻页方式、已知坑都记在 [docs/platforms/](docs/platforms/) 里。
+打勾的都经过真实浏览器验证并有对应的 parser 测试代码（仓库当前仅提交了 B 站的脱敏录制样本，其余平台的录制样本测试在本地未录制时跳过，CI 同时运行核心平台的合成合约测试）。空的是平台网页端没有对应入口，或老接口已下线。每个平台的接口映射、翻页方式、已知坑都记在 [docs/platforms/](docs/platforms/) 里。
 
 几个平台的特别说明：
 
@@ -164,26 +192,28 @@ curl "http://127.0.0.1:17800/api/v1/bilibili/search?keyword=露营"
 | GET | `/api/v1/platforms` | 已注册平台及其能力 |
 | GET | `/api/v1/resolve?q=` | 识别一条链接 / id 属于哪个平台、哪个对象；App 分享的短链接会先展开 |
 | GET | `/api/v1/{platform}/search?keyword=&type=post\|user&cursor=` | 搜索 |
-| GET | `/api/v1/queries?platform=&action=&q=&limit=` | 查询历史（每次列表查询记下返回的条目 id）；`GET /api/v1/queries/{id}` 取当时的条目并附 `metrics_then`；`GET /api/v1/items/{kind}/{platform}/{id}/history` 是该条目的指标快照序列（指标每次变化存一份） |
+| GET | `/api/v1/queries?platform=&action=&q=&limit=` | 查询历史。`GET /api/v1/queries/{id}` 按当时的条目 ID 返回当前缓存，`metrics_then` 为查询时或之前最近的快照。`GET /api/v1/items/{kind}/{platform}/{id}/history` 按时间从早到晚返回最多 200 条变化记录 |
 | GET | `/api/v1/known-issues?platform=` | 已知问题清单（未解决 / 待验证 / 站点限制 / 有意为之） |
 | GET | `/api/v1/risk/events?platform=&limit=` | 风控命中记录（验证码 / 限流）及其之前 10 / 60 分钟的页面加载、任务、调用来源；只记录不干预，用来摸各站真实阈值 |
 | GET | `/api/v1/health/platforms` | 各平台探测状态（ok / broken / blocked / skipped、broken_since）；`POST /api/v1/health/check` 立即探测，默认每 6 小时自动跑一次（`SOCIALLENS_HEALTH_INTERVAL_MIN`，0 关闭） |
 | GET | `/api/v1/search?keyword=&platforms=a,b,c&type=post\|user` | 多平台同时搜索：各平台并行、各自限速，结果按平台分组，每组自带 cursor 和 error |
 | GET | `/api/v1/{platform}/posts/{id}` | 帖子详情 |
 | GET | `/api/v1/{platform}/posts/{id}/comments?cursor=` | 评论 |
+| GET | `/api/v1/{platform}/posts/{id}/transcript?lang=&cid=` | 视频字幕/口播文稿（YouTube 后端直取免开浏览器，B 站走登录态标签页） |
 | GET | `/api/v1/{platform}/posts/{id}/comments/{comment_id}/replies?cursor=` | 评论的回复 |
 | GET | `/api/v1/comments/digest?url=` | 同下，直接传帖子链接（含短链接） |
-| GET | `/api/v1/{platform}/posts/{id}/comments/digest?limit=200` | 拉最多 limit 条评论并生成摘要：帖子信息、统计（条数、时间范围、点赞集中度、活跃日、重复评论者）、高赞 20 条和其余评论 |
+| GET | `/api/v1/{platform}/posts/{id}/comments/digest?limit=200` | 读取最多 `limit` 条记录（1–1000）或 `max_pages` 页（1–100），返回作品、统计、已知赞数的前 20 条及其余文字评论。缺赞为 `null`，计入 `stats.without_likes`。REST 和 MCP 均可传 `include_post=false` 跳过详情，`resolved` 保留平台和作品 ID。 |
 | GET | `/api/v1/{platform}/users/{id}` | 用户资料 |
 | GET | `/api/v1/{platform}/users/{id}/posts?cursor=` | 用户帖子 |
 | GET | `/api/v1/{platform}/feed?cursor=` | 推荐流 / 首页时间线 |
 | GET | `/api/v1/{platform}/trending` | 热榜（`kind=posts` 或 `kind=topics`） |
-| POST | `/api/v1/{platform}/collect` | 连续拉取：后台自动翻页到 `limit` 条，去重合并 |
+| POST | `/api/v1/{platform}/collect` | 连续拉取：后台自动翻页到 `limit` 条，去重合并（支持 `stop_at_cached` / `since_time` 增量早停） |
+| POST | `/api/v1/{platform}/actions/{action}` | 运行平台专属动作（见 `get_capabilities` 的 `extra_actions` 与参数） |
 | POST | `/api/v1/{platform}/posts/{id}/download` | 下载帖子的全部媒体到 `data/downloads/` |
 | GET | `/api/v1/tasks/{id}` | 任务状态、结果、进度 |
 | GET | `/api/v1/tasks?platform=&status=&action=&full=` | 任务列表；结果里默认不带 `items` 和 `raw`（条数在 `result.item_count`），`full=true` 才带 |
 | POST | `/api/v1/{platform}/resume` | 清除风控导致的队列暂停 |
-| GET | `/api/v1/items?kind=&platform=` | 浏览本地缓存 |
+| GET | `/api/v1/items?kind=&platform=&q=&author=&since=&until=&min_likes=&order=` | 检索和浏览本地缓存（SQLite FTS5 + 短词兼容 + 过滤排序，`kind=all` 跨类型检索） |
 | GET | `/api/v1/storage` | 各类数据的占用和保留策略 |
 | POST | `/api/v1/export/xlsx` | `{"rows": [...], "name": "文件名"}` 生成 .xlsx：字符串（含 id）存成文本，数字存成数字 |
 | POST | `/api/v1/storage/prune` | 清理旧数据：不带参数按保留策略；`{"older_than_days": {"items": 90}}` 指定目标和天数，0 表示全部 |
@@ -222,9 +252,21 @@ claude mcp add sociallens -- uv run --project /path/to/SocialLens/backend social
 }
 ```
 
-tools：`status`、`list_platforms`、`get_capabilities`、`search`（platform 传逗号分隔的多个平台即多平台并行搜索）、`get_post`、`get_comments`、`resolve`（识别链接是哪个平台的什么内容，App 分享的短链接会自动展开）、`comment_digest`（传帖子链接或平台 + id，自动翻页拉评论，压缩成统计 + 高赞评论 + 其余评论的摘要，只留文字和点赞，适合让模型分析观众反馈）、`get_replies`、`get_user`、`get_user_posts`、`get_feed`、`get_trending`、`collect`、`download`、`health`、`known_issues`、`query_history`、`get_query`、`item_history`、`list_downloads`、`get_task`、`resume`。后端的错误（`not_logged_in`、`captcha_required`、`cursor_expired` 等）原样作为 tool error 交给模型。
+tools：`status`、`list_platforms`、`get_capabilities`、`run_action`、`search`（platform 传逗号分隔的多个平台即多平台并行搜索）、`search_cache`（本地 SQLite FTS5 缓存检索）、`get_post`、`get_comments`、`get_transcript`（视频字幕/文稿）、`resolve`（识别链接是哪个平台的什么内容，App 分享的短链接会自动展开）、`comment_digest`（传帖子链接或平台 + id，自动翻页拉评论，压缩成统计 + 高赞评论 + 其余评论的摘要，包含评论文字、点赞、时间、昵称等信息）、`get_replies`、`get_user`、`get_user_posts`、`get_feed`、`get_trending`、`collect`、`download`、`health`、`known_issues`、`query_history`、`get_query`、`item_history`、`list_downloads`、`get_task`、`resume`。后端的错误（`not_logged_in`、`captcha_required`、`cursor_expired` 等）带 `hint` 原样作为 tool error 交给模型。
 
-prompts：`analyze_comments`（参数：帖子链接），让模型调 `comment_digest` 后按「样本说明 → 整体评价 → 主要话题和原话 → 观众提问 → 争议 → 数据上的异常」写一份评论分析。在 Claude Code 里是 `/mcp__sociallens__analyze_comments`。
+## CLI
+
+`sociallens` 不带参数时照常启动后端；也提供轻薄命令行子命令（默认 JSON 输出，`-f md` 输出 Markdown）：
+
+```bash
+sociallens doctor --json                       # 一键体检（后端、扩展告警、SQLite WAL/FTS5、token 权限、ffmpeg/yt-dlp、代理、Skills）
+sociallens search bilibili "露营" -f md         # 搜索（支持逗号分隔多平台）
+sociallens transcript youtube <video_id>       # 免开浏览器拉取公开字幕
+sociallens cache --q "露营" --min-likes 50      # 检索本地 SQLite 缓存
+sociallens skill link                          # 软链 skills/ 到 ~/.agents/skills 与 ~/.claude/skills
+```
+
+prompts：`analyze_comments`（参数：帖子链接），让模型调 `comment_digest` 后按可用证据写一份评论分析，样本较小时只列具体反馈。在 Claude Code 里是 `/mcp__sociallens__analyze_comments`。
 
 ## 下载与代理
 
@@ -242,6 +284,7 @@ prompts：`analyze_comments`（参数：帖子链接），让模型调 `comment_
 | 平台探测记录 | 30 天 | `SOCIALLENS_RETAIN_HEALTH_DAYS` |
 | 录制样本 `raw/` | 30 天 | `SOCIALLENS_RETAIN_RAW_DAYS` |
 | 下载临时分片 `uploads/` | 1 天 | `SOCIALLENS_RETAIN_UPLOADS_DAYS` |
+| 脱敏故障骨架 `traces/` | 14 天 | `SOCIALLENS_RETAIN_TRACES_DAYS` |
 | 缓存的帖子 / 用户 / 评论、查询记录、指标快照、风控事件 | 一直保留 | `SOCIALLENS_RETAIN_{ITEMS,QUERIES,SNAPSHOTS,RISK_EVENTS}_DAYS` |
 
 0 表示一直保留。下载的媒体文件永远不会被自动删除。`backend.log` 满 10 MB 轮转，保留 3 个旧文件（`SOCIALLENS_LOG_MAX_MB`、`SOCIALLENS_LOG_BACKUPS`）。
@@ -257,9 +300,10 @@ prompts：`analyze_comments`（参数：帖子链接），让模型调 `comment_
 ## 开发
 
 ```bash
+cd backend && uv run ruff check sociallens tests ../scripts/scrub_fixtures.py  # 后端与脚本静态检查
 cd backend && uv run pytest                    # 后端测试，用假扩展走真实 WebSocket 协议
-cd extension && pnpm typecheck
-pnpm test                 # 扩展类型检查
+cd extension && pnpm typecheck                 # 扩展类型检查
+pnpm test                                      # 扩展单元测试
 
 # 真浏览器端到端（后端在跑、扩展已 build，首次要装 Playwright 的 Chromium）
 cd backend && uv run python -m playwright install chromium
@@ -291,7 +335,8 @@ docker run --rm -p 127.0.0.1:17800:17800 -v "$PWD/data:/data" sociallens-backend
 ```
 backend/   FastAPI 后端：api/ ws/ tasks/ collect/ download/ platforms/ mcp/ models/ storage/ ui/
 extension/ MV3 扩展：background/（WS 客户端、标签页路由）content/（桥接）page/（拦截与页面动作）platforms/ popup/ work/
-docs/      各平台接口笔记、README 用图
+skills/    可安装的 Agent Skills
+docs/      各平台接口笔记、Skill 使用示例、README 用图
 scripts/   端到端测试与录样本脚本
 data/      运行时生成：token、SQLite、录制样本、下载、日志（不入库）
 ```

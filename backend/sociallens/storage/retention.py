@@ -44,7 +44,7 @@ TABLES: dict[str, _Table] = {
     "snapshots": _Table("item_snapshots", "at", "length(metrics)"),
     "items": _Table("items", "updated_at", "length(body)"),
 }
-DIRS = ("raw", "uploads")
+DIRS = ("raw", "uploads", "traces")
 TARGETS = (*TABLES, *DIRS)
 
 
@@ -121,7 +121,7 @@ class RetentionManager:
             await asyncio.sleep(STARTUP_DELAY_S)
             while True:
                 try:
-                    self.prune(source="schedule")
+                    await asyncio.to_thread(self.prune, source="schedule")
                 except Exception as e:  # never let housekeeping take the backend down
                     log.error("scheduled prune failed", error=repr(e))
                 await asyncio.sleep(self.interval_s)
@@ -132,12 +132,13 @@ class RetentionManager:
 
     def usage(self) -> dict[str, Any]:
         s = self.settings
-        db_bytes = sum(p.stat().st_size for p in (s.db_path, Path(f"{s.db_path}-wal")) if p.exists())
+        db_bytes = self._db_bytes()
         tables = {}
-        for name, t in TABLES.items():
-            row = self.db.conn.execute(f"SELECT COUNT(*) AS n, COALESCE(SUM({t.size_expr}), 0) AS b, MIN({t.ts}) AS oldest FROM {t.table}").fetchone()
-            tables[name] = {"rows": int(row["n"]), "bytes": int(row["b"]), "oldest": row["oldest"]}
-        dirs = {name: _dir_usage(getattr(s, f"{name}_dir")) for name in ("downloads", "raw", "uploads", "logs")}
+        with self.db.lock:
+            for name, t in TABLES.items():
+                row = self.db.conn.execute(f"SELECT COUNT(*) AS n, COALESCE(SUM({t.size_expr}), 0) AS b, MIN({t.ts}) AS oldest FROM {t.table}").fetchone()
+                tables[name] = {"rows": int(row["n"]), "bytes": int(row["b"]), "oldest": row["oldest"]}
+        dirs = {name: _dir_usage(getattr(s, f"{name}_dir")) for name in ("downloads", "raw", "uploads", "traces", "logs")}
         return {
             "data_dir": str(s.data_dir),
             "db": {"path": str(s.db_path), "bytes": db_bytes},
@@ -164,28 +165,34 @@ class RetentionManager:
                 raise SocialLensError(ErrorCode.BAD_REQUEST, f"days must be >= 0: {', '.join(bad)}")
             plan = dict(older_than_days)
 
-        db_before = self._db_bytes()
         removed: dict[str, int] = {}
         files_freed = 0
         for target, days in plan.items():
-            if target in TABLES:
-                t = TABLES[target]
-                conds, args = ([t.where] if t.where else []), []
-                if days > 0:  # 0 = everything, however recent
-                    conds.append(f"{t.ts} < ?")
-                    args.append(_cutoff(days))
-                cur = self.db.conn.execute(f"DELETE FROM {t.table}" + (f" WHERE {' AND '.join(conds)}" if conds else ""), args)
-                removed[target] = cur.rowcount
-            else:
+            if target not in TABLES:
                 n, b = _prune_dir(getattr(self.settings, f"{target}_dir"), days)
                 removed[target] = n
                 files_freed += b
-        self.db.conn.commit()
 
-        rows = sum(n for t, n in removed.items() if t in TABLES)
-        do_vacuum = (rows > 0) if vacuum is None else vacuum
-        if do_vacuum:
-            self.db.conn.execute("VACUUM")
+        with self.db.lock:
+            db_before = self._db_bytes()
+            for target, days in plan.items():
+                if target in TABLES:
+                    t = TABLES[target]
+                    conds, args = ([t.where] if t.where else []), []
+                    if days > 0:  # 0 = everything, however recent
+                        conds.append(f"{t.ts} < ?")
+                        args.append(_cutoff(days))
+                    cur = self.db.conn.execute(f"DELETE FROM {t.table}" + (f" WHERE {' AND '.join(conds)}" if conds else ""), args)
+                    removed[target] = cur.rowcount
+            self.db.conn.commit()
+            if removed.get("items", 0) > 0:
+                self.db.sync_deleted_items()
+
+            rows = sum(n for t, n in removed.items() if t in TABLES)
+            do_vacuum = (rows > 0) if vacuum is None else vacuum
+            if do_vacuum:
+                self.db.conn.execute("VACUUM")
+            db_after = self._db_bytes()
         result = {
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "source": source,
@@ -193,7 +200,7 @@ class RetentionManager:
             "removed": removed,
             "vacuumed": do_vacuum,
             "db_bytes_before": db_before,
-            "db_bytes_after": self._db_bytes(),
+            "db_bytes_after": db_after,
             "files_bytes_freed": files_freed,
         }
         self.last = result
@@ -202,4 +209,4 @@ class RetentionManager:
 
     def _db_bytes(self) -> int:
         p = self.settings.db_path
-        return p.stat().st_size if p.exists() else 0
+        return sum(x.stat().st_size for x in (p, Path(f"{p}-wal")) if x.exists())

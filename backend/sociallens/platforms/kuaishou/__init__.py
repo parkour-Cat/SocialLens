@@ -40,7 +40,7 @@ class KuaishouAdapter(PlatformAdapter):
         cursor = decode_cursor(p.pop("cursor")) if p.get("cursor") else {}
         passthrough = {k: v for k, v in p.items() if k.startswith("_") or k == "allow_anonymous"}
         if cursor.get("tab"):
-            return {**passthrough, "_strategy": "call", "_tab": cursor["tab"], "more": True, **{k: v for k, v in cursor.items() if k != "tab"}, **({"comment_id": p.get("comment_id")} if action == "get_replies" else {})}
+            return {**passthrough, "_strategy": "call", "_tab": cursor["tab"], "more": True, **{k: v for k, v in cursor.items() if k != "tab"}}
         url, page_params = self._entry_url(action, p)
         return {**passthrough, "_strategy": "navigate", "url": url, "page_action": action, "page_params": page_params, "keep_tab": action not in ("get_post", "get_user")}
 
@@ -56,9 +56,6 @@ class KuaishouAdapter(PlatformAdapter):
         if action in ("get_post", "get_comments"):
             vid = str(p.get("id") or p.get("post_id") or "")
             return f"{SITE}/short-video/{vid}", {"id": vid}
-        if action == "get_replies":
-            vid = str(p.get("post_id") or "")
-            return f"{SITE}/short-video/{vid}", {"id": vid, "comment_id": p.get("comment_id")}
         if action in ("get_user", "get_user_posts"):
             uid = str(p.get("id") or "")
             return f"{SITE}/profile/{uid}", {"id": uid}

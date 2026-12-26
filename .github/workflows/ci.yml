@@ -26,6 +26,8 @@ jobs:
           cache-dependency-glob: backend/uv.lock
       - name: Install
         run: uv sync --extra dev --frozen
+      - name: Lint
+        run: uv run ruff check sociallens tests ../scripts/scrub_fixtures.py
       - name: Test
         # Parser tests skip when their recorded fixtures are absent (they are not committed).
         run: uv run pytest -q -rs

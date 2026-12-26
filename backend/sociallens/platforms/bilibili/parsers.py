@@ -376,3 +376,35 @@ def parse_get_trending(raw: Any) -> dict:
     cursor = encode_cursor({"page": page + 1}) if items and not d.get("no_more") else None
     return {"items": items, "cursor": cursor, "total": None, "kind": "posts"}
 
+
+def parse_get_transcript(raw: Any) -> dict[str, Any]:
+    """Normalize B站 subtitle JSON payload into unified transcript structure."""
+    if not isinstance(raw, dict):
+        raise ValueError("unexpected bilibili transcript payload")
+    track = raw.get("track") if isinstance(raw.get("track"), dict) else {}
+    tracks = raw.get("tracks") if isinstance(raw.get("tracks"), list) else []
+    body = raw.get("body") if isinstance(raw.get("body"), list) else []
+    segments: list[dict[str, Any]] = []
+    for row in body:
+        if not isinstance(row, dict):
+            continue
+        txt = str(row.get("content") or "").strip()
+        if not txt:
+            continue
+        start = float(row.get("from") or 0.0)
+        end = float(row.get("to") or start)
+        segments.append({"start": round(start, 3), "duration": round(max(0.0, end - start), 3), "text": txt})
+    lan = str(track.get("lan") or "")
+    ai_type = int(track.get("ai_type") or 0) if str(track.get("ai_type") or "").isdigit() else 0
+    source = "ai" if (lan.startswith("ai-") or ai_type > 0) else "manual"
+    available = [str(t.get("lan")) for t in tracks if isinstance(t, dict) and t.get("lan")]
+    return {
+        "platform": PLATFORM,
+        "post_id": str(raw.get("post_id") or ""),
+        "language": lan or None,
+        "source": source,
+        "available_languages": list(dict.fromkeys(available)),
+        "text": "\n".join(s["text"] for s in segments),
+        "segments": segments,
+    }
+

@@ -38,12 +38,24 @@ HTTP_STATUS: dict[ErrorCode, int] = {
 }
 
 
+DEFAULT_HINTS: dict[ErrorCode, str] = {
+    ErrorCode.EXTENSION_OFFLINE: "Open Chrome with the SocialLens extension enabled, then check /api/v1/status or run `sociallens doctor`.",
+    ErrorCode.NOT_LOGGED_IN: "Sign in to this platform in Chrome (see login_url in /api/v1/status), then retry.",
+    ErrorCode.RATE_LIMITED: "Wait for the cooldown or call POST /api/v1/{platform}/resume (MCP `resume`) after verifying in Chrome.",
+    ErrorCode.CAPTCHA_REQUIRED: "Complete the verification/captcha for this platform in Chrome, then call POST /api/v1/{platform}/resume (MCP `resume`).",
+    ErrorCode.CURSOR_EXPIRED: "The pagination cursor expired or its tab was replaced; restart from page 1 without cursor.",
+    ErrorCode.PARSE_ERROR: "The site's response layout may have changed; inspect data/traces/ or run health check.",
+    ErrorCode.TIMEOUT: "The page did not respond in time; if multiple platforms time out while online, check diagnosis or restart Chrome.",
+}
+
+
 class SocialLensError(Exception):
-    def __init__(self, code: ErrorCode | str, message: str = "", details: dict | None = None):
+    def __init__(self, code: ErrorCode | str, message: str = "", details: dict | None = None, hint: str | None = None):
         self.code = ErrorCode(code) if code in ErrorCode.__members__.values() else ErrorCode.INTERNAL
         self.raw_code = str(code)
         self.message = message or self.code.value
         self.details = details or {}
+        self.hint = hint or (self.details.get("hint") if isinstance(self.details, dict) else None) or DEFAULT_HINTS.get(self.code)
         super().__init__(self.message)
 
     @property
@@ -51,7 +63,9 @@ class SocialLensError(Exception):
         return HTTP_STATUS.get(self.code, 500)
 
     def to_dict(self) -> dict:
-        d = {"code": self.raw_code, "message": self.message}
+        d: dict = {"code": self.raw_code, "message": self.message}
+        if self.hint:
+            d["hint"] = self.hint
         if self.details:
             d["details"] = self.details
         return d

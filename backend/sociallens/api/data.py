@@ -8,7 +8,8 @@ from typing import Any
 from pydantic import BaseModel
 from fastapi import APIRouter, Query, Request
 
-from ..digest import comment_digest as build_comment_digest
+from ..collect import DEFAULT_MAX_PAGES, MAX_LIMIT, MAX_PAGES_CAP
+from ..digest import DIGEST_WAIT_S, comment_digest as build_comment_digest, digest_url
 from ..models.errors import ErrorCode, SocialLensError
 from .deps import ok, state
 from .resolve import resolve_link
@@ -122,6 +123,12 @@ async def get_post(request: Request, platform: str, post_id: str, xsec_token: st
     return await _run(request, platform, "get_post", {"id": post_id, "xsec_token": xsec_token}, kind="posts")
 
 
+@router.get("/{platform}/posts/{post_id}/transcript")
+async def get_transcript(request: Request, platform: str, post_id: str, lang: str | None = None, cid: str | None = None):
+    """Video subtitles / transcript (YouTube uses backend direct fetch; Bilibili uses logged-in tab)."""
+    return await _run(request, platform, "get_transcript", {"id": post_id, "lang": lang, "cid": cid}, kind=None)
+
+
 @router.get("/{platform}/posts/{post_id}/comments")
 async def get_comments(
     request: Request, platform: str, post_id: str, cursor: str | None = None, mode: int | None = None, xsec_token: str | None = None
@@ -141,42 +148,64 @@ async def comment_digest(
     request: Request,
     platform: str,
     post_id: str,
-    limit: int = Query(default=200, ge=1, le=1000),
+    limit: int = Query(default=200, ge=1, le=MAX_LIMIT),
+    max_pages: int = Query(default=DEFAULT_MAX_PAGES, ge=1, le=MAX_PAGES_CAP),
     mode: int | None = None,
     xsec_token: str | None = None,
     include_post: bool = True,
-    wait_s: float = 600,
+    wait_s: float = DIGEST_WAIT_S,
 ):
-    """Collect up to `limit` comments of a post (paging like /collect) and return a compact digest:
-    the post, stats (counts, period, how concentrated the likes are, busiest days, repeat
-    authors), the 20 most-liked comments and the rest, text and likes only. Made for summarising
-    what an audience thinks without the raw platform payload."""
-    return await _comment_digest(request, platform, post_id, limit, mode, xsec_token, include_post, wait_s)
+    """Collect up to `limit` records (including replies) or `max_pages` pages, whichever comes first.
+    A login, CAPTCHA, rate limit or timeout error fetching details stops the request before
+    comment collection. The compact digest includes the post, stats and text comments.
+    top_comments ranks up to 20 entries with known likes. others lists remaining ranked
+    entries followed by comments with unknown likes (null) in collection order.
+    stats.without_likes counts missing values across all unique records, including replies
+    and entries without text. The sum, max and median in stats.likes use known values
+    only and are null when none are known. top20_share requires complete, nonnegative
+    counts and a positive sum across all records.
+    Each entry has a digest-local ref, text, likes, time and display name. When available,
+    author_ref groups entries by account within this digest and parent_ref links to a
+    visible parent or thread root.
+    stats.top_level_with_text excludes replies and empty rows. For these comments,
+    top_level_accounts counts distinct known accounts and top_level_without_author_ref
+    counts comments with unknown accounts. stats.reported_total prefers the post count
+    and falls back to collect.total, with reported_total_source. With include_post=false
+    or missing post details, resolved preserves the requested platform and post ID.
+    When present, stats.comment_time_offset is the shared UTC offset of the minute-level
+    comment times. The post's publish_time has its own offset."""
+    return await _comment_digest(request, platform, post_id, limit, max_pages, mode, xsec_token, include_post, wait_s)
 
 
 @router.get("/comments/digest")
 async def comment_digest_by_link(
     request: Request,
     url: str = Query(min_length=1, max_length=2000),
-    limit: int = Query(default=200, ge=1, le=1000),
+    limit: int = Query(default=200, ge=1, le=MAX_LIMIT),
+    max_pages: int = Query(default=DEFAULT_MAX_PAGES, ge=1, le=MAX_PAGES_CAP),
     mode: int | None = None,
     include_post: bool = True,
-    wait_s: float = 600,
+    wait_s: float = DIGEST_WAIT_S,
 ):
     """The same digest for a pasted post link: full links, the apps' share short links (b23.tv,
     xhslink.com, v.douyin.com ...) or a bare BV id. Platform, post id and 小红书's xsec_token are
-    taken from the link."""
+    taken from the link. Xiaohongshu URLs in the digest omit queries and fragments."""
     r = await resolve_link(url, state(request).downloads.proxy)
     if r["kind"] == "short_link":
-        raise SocialLensError(ErrorCode.BAD_REQUEST, f"could not follow the {r['platform']} short link {r['url']}; open it and pass the full link")
+        raise SocialLensError(ErrorCode.BAD_REQUEST, f"could not follow the {r['platform']} short link; open it and pass the full link")
     if r["kind"] != "post" or not r["platform"] or not r["id"]:
-        raise SocialLensError(ErrorCode.BAD_REQUEST, f"not a post link: {url}", {"resolved": r})
-    out = await _comment_digest(request, r["platform"], r["id"], limit, mode, r.get("xsec_token"), include_post, wait_s)
-    out["data"]["resolved"] = {k: r.get(k) for k in ("platform", "id", "url", "short_link") if r.get(k)}
+        source = {key: r[key] for key in ("platform", "kind", "id")}
+        raise SocialLensError(ErrorCode.BAD_REQUEST, "not a post link", {"resolved": source})
+    out = await _comment_digest(request, r["platform"], r["id"], limit, max_pages, mode, r.get("xsec_token"), include_post, wait_s)
+    resolved = {"platform": r["platform"], "id": r["id"]}
+    for key in ("url", "short_link"):
+        if r.get(key):
+            resolved[key] = digest_url(r["platform"], r[key])
+    out["data"]["resolved"] = resolved
     return out
 
 
-async def _comment_digest(request: Request, platform: str, post_id: str, limit: int, mode: int | None, xsec_token: str | None, include_post: bool, wait_s: float) -> dict[str, Any]:
+async def _comment_digest(request: Request, platform: str, post_id: str, limit: int, max_pages: int, mode: int | None, xsec_token: str | None, include_post: bool, wait_s: float) -> dict[str, Any]:
     _adapter(request, platform)
     st = state(request)
     post, post_error = None, None
@@ -184,19 +213,29 @@ async def _comment_digest(request: Request, platform: str, post_id: str, limit: 
         try:
             post = (await _run(request, platform, "get_post", {"id": post_id, "xsec_token": xsec_token}, kind="posts"))["data"]
         except SocialLensError as e:
-            post_error = e.to_dict()  # the comments are still worth having
+            # Do not enqueue more work behind a platform pause or a blocked detail request.
+            if e.code in (ErrorCode.CAPTCHA_REQUIRED, ErrorCode.RATE_LIMITED, ErrorCode.NOT_LOGGED_IN, ErrorCode.TIMEOUT):
+                raise
+            post_error = e.to_dict()  # unavailable details can still leave readable comments
     params: dict[str, Any] = {k: v for k, v in {"post_id": post_id, "mode": mode, "xsec_token": xsec_token}.items() if v is not None}
     if request.headers.get("x-sociallens-allow-anonymous") == "1":
         params["allow_anonymous"] = True
-    task = await st.collects.start(platform, "get_comments", params, limit, None)
+    task = await st.collects.start(platform, "get_comments", params, limit, max_pages)
     await st.collects.wait(task, wait_s)
     r = task.result or {}
     items = r.get("items") or []
     if not items and r.get("error"):
         err = r["error"]
         raise SocialLensError(err.get("code", ErrorCode.INTERNAL), err.get("message", ""), err.get("details"))
-    out = build_comment_digest(items, post)
-    out["collect"] = {"task_id": task.id, "status": task.status, "complete": r.get("complete"), "stopped_by": r.get("stopped_by"), "pages": r.get("pages"), "error": r.get("error")}
+    out = build_comment_digest(items, post, list_total=r.get("total"))
+    # Saved digests still need a source when the caller already has the post or
+    # its detail request failed. The link route adds a reference URL separately.
+    if not (out["post"] or {}).get("id"):
+        out["resolved"] = {"platform": platform, "id": post_id}
+    out["collect"] = {
+        "task_id": task.id, "status": task.status,
+        **{key: r.get(key) for key in ("limit", "max_pages", "pages", "total", "complete", "stopped_by", "error")},
+    }
     if post_error:
         out["post_error"] = post_error
     return ok(out, platform=platform, task_id=task.id)
@@ -290,6 +329,8 @@ class CollectBody(BaseModel):
     params: dict[str, Any] = {}
     limit: int | None = None  # max items (default 100, cap 1000)
     max_pages: int | None = None  # default 20, cap 100
+    stop_at_cached: bool = False  # incremental: skip cached items and stop early on cached streak
+    since_time: str | None = None  # incremental: skip items older than ISO time/date and stop early
     wait: bool = False
     wait_s: float = 900
 
@@ -302,7 +343,15 @@ async def collect(request: Request, platform: str, body: CollectBody):
     params = dict(body.params)
     if request.headers.get("x-sociallens-allow-anonymous") == "1":
         params["allow_anonymous"] = True
-    task = await st.collects.start(platform, body.action, params, body.limit, body.max_pages)
+    task = await st.collects.start(
+        platform,
+        body.action,
+        params,
+        body.limit,
+        body.max_pages,
+        stop_at_cached=body.stop_at_cached,
+        since_time=body.since_time,
+    )
     if body.wait:
         await st.collects.wait(task, body.wait_s)
     return ok(task.public(), platform=platform, task_id=task.id)

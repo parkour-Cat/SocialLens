@@ -1,0 +1,4 @@
+interface:
+  display_name: "SocialLens Platform Drafts"
+  short_description: "Turn source posts and comments into drafts in your voice"
+  default_prompt: "Use $platform-drafts to draft for my target platforms from the material or post comments I specify. Keep my voice and flag any claims I need to confirm."

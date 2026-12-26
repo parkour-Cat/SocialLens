@@ -397,7 +397,9 @@ def _comment(d: dict) -> SocialComment | None:
     text = _text(d.get("contentText")) or (content.get("content") if isinstance(content, dict) else None)
     name = _text(d.get("authorText")) or author.get("displayName")
     channel = author.get("channelId") or _browse(d.get("authorEndpoint"))[0]
-    likes = _count(d.get("voteCount")) or _count(toolbar.get("likeCountNotliked"))
+    likes = _count(d.get("voteCount"))
+    if likes is None:
+        likes = _count(toolbar.get("likeCountNotliked"))
     published_text = _text(d.get("publishedTimeText")) or props.get("publishedTime")
     return SocialComment(
         id=str(cid),
@@ -440,8 +442,11 @@ def parse_get_comments(raw: Any) -> dict:
             c.raw["replies_token"] = tokens[c.id]
     total = None
     for h in _walk(body, lambda d: isinstance(d.get("commentsHeaderRenderer"), dict)):
-        total = _count(h["commentsHeaderRenderer"].get("countText")) or _count(h["commentsHeaderRenderer"].get("commentsCount"))
-        if total:
+        header = h["commentsHeaderRenderer"]
+        total = _count(header.get("countText"))
+        if total is None:
+            total = _count(header.get("commentsCount"))
+        if total is not None:
             break
     tab = _tab(raw)
     token = _page_token(body)
@@ -486,4 +491,110 @@ def parse_get_trending(raw: Any) -> dict:
     out = parse_search_posts(raw)
     out["kind"] = "posts"
     return out
+
+
+# ---- transcript / subtitles --------------------------------------------------------
+
+
+def _parse_vtt_ts(ts: str) -> float:
+    parts = ts.strip().replace(",", ".").split(":")
+    try:
+        if len(parts) == 3:
+            return int(parts[0]) * 3600 + int(parts[1]) * 60 + float(parts[2])
+        if len(parts) == 2:
+            return int(parts[0]) * 60 + float(parts[1])
+        return float(parts[0])
+    except ValueError:
+        return 0.0
+
+
+def _segments_from_json3(payload: str | dict) -> list[dict[str, Any]]:
+    import json
+
+    data = json.loads(payload) if isinstance(payload, str) else payload
+    segments: list[dict[str, Any]] = []
+    for ev in (data or {}).get("events") or []:
+        if not isinstance(ev, dict):
+            continue
+        segs = ev.get("segs") or []
+        txt = "".join(str(s.get("utf8", "")) for s in segs if isinstance(s, dict)).replace("\n", " ").strip()
+        if not txt:
+            continue
+        start = round((int(ev.get("tStartMs") or 0)) / 1000.0, 3)
+        dur = round((int(ev.get("dDurationMs") or 0)) / 1000.0, 3)
+        segments.append({"start": start, "duration": dur, "text": txt})
+    return segments
+
+
+def _segments_from_xml(payload: str) -> list[dict[str, Any]]:
+    import html
+    import xml.etree.ElementTree as ET
+
+    root = ET.fromstring(payload)
+    segments: list[dict[str, Any]] = []
+    for elem in root.iter():
+        if not (elem.tag == "text" or elem.tag.endswith("}text") or elem.tag == "p" or elem.tag.endswith("}p")):
+            continue
+        raw_txt = "".join(elem.itertext())
+        txt = html.unescape(raw_txt).replace("\n", " ").strip()
+        if not txt:
+            continue
+        if "t" in elem.attrib:
+            start = round(float(elem.attrib.get("t") or 0) / 1000.0, 3)
+            dur = round(float(elem.attrib.get("d") or 0) / 1000.0, 3)
+        else:
+            start = round(float(elem.attrib.get("start") or 0), 3)
+            dur = round(float(elem.attrib.get("dur") or 0), 3)
+        segments.append({"start": start, "duration": dur, "text": txt})
+    return segments
+
+
+def _segments_from_vtt(payload: str) -> list[dict[str, Any]]:
+    import html
+
+    segments: list[dict[str, Any]] = []
+    blocks = re.split(r"\r?\n\s*\r?\n", payload.strip())
+    for block in blocks:
+        lines = [ln.strip() for ln in block.splitlines() if ln.strip()]
+        if not lines or lines[0].startswith(("WEBVTT", "Kind:", "Language:", "NOTE")):
+            continue
+        time_idx = next((i for i, ln in enumerate(lines) if "-->" in ln), None)
+        if time_idx is None:
+            continue
+        m = re.match(r"([\d:.]+)\s*-->\s*([\d:.]+)", lines[time_idx])
+        if not m:
+            continue
+        start = _parse_vtt_ts(m.group(1))
+        end = _parse_vtt_ts(m.group(2))
+        text_lines = [re.sub(r"<[^>]+>", "", ln).strip() for ln in lines[time_idx + 1 :]]
+        txt = html.unescape(" ".join(t for t in text_lines if t)).strip()
+        if not txt:
+            continue
+        if segments and segments[-1]["text"] == txt:
+            continue
+        segments.append({"start": round(start, 3), "duration": round(max(0.0, end - start), 3), "text": txt})
+    return segments
+
+
+def parse_get_transcript(raw: Any) -> dict[str, Any]:
+    """Normalize YouTube json3 / timedtext XML / WebVTT caption payload into unified transcript."""
+    if not isinstance(raw, dict):
+        raise ValueError("unexpected transcript payload")
+    payload = raw.get("payload")
+    fmt = str(raw.get("format") or "").lower()
+    if fmt == "json3" or (isinstance(payload, dict) and "events" in payload) or (isinstance(payload, str) and payload.lstrip().startswith("{")):
+        segments = _segments_from_json3(payload)
+    elif fmt == "vtt" or (isinstance(payload, str) and payload.lstrip().startswith("WEBVTT")):
+        segments = _segments_from_vtt(str(payload))
+    else:
+        segments = _segments_from_xml(str(payload or ""))
+    return {
+        "platform": PLATFORM,
+        "post_id": str(raw.get("post_id") or ""),
+        "language": raw.get("language"),
+        "source": raw.get("source") or "manual",
+        "available_languages": list(raw.get("available_languages") or []),
+        "text": "\n".join(s["text"] for s in segments),
+        "segments": segments,
+    }
 

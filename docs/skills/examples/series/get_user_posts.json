@@ -1,0 +1,48 @@
+{
+  "platform": "bilibili",
+  "data": {
+    "items": [
+      {
+        "platform": "bilibili",
+        "id": "BV1Demo00001",
+        "title": "访谈剪辑入门",
+        "publish_time": "2026-11-19T03:00:00+00:00",
+        "author": {
+          "id": "demo-creator",
+          "name": "示例作者"
+        },
+        "raw": {
+          "aid": 910000001
+        }
+      },
+      {
+        "platform": "bilibili",
+        "id": "BV1Demo00002",
+        "title": "口播剪辑的字幕与音轨",
+        "publish_time": "2026-11-12T03:00:00+00:00",
+        "author": {
+          "id": "demo-creator",
+          "name": "示例作者"
+        },
+        "raw": {
+          "aid": 910000002
+        }
+      },
+      {
+        "platform": "bilibili",
+        "id": "BV1Demo00003",
+        "title": "剪辑完成后的导出设置",
+        "publish_time": "2026-11-04T03:00:00+00:00",
+        "author": {
+          "id": "demo-creator",
+          "name": "示例作者"
+        },
+        "raw": {
+          "aid": 910000003
+        }
+      }
+    ],
+    "total": 3
+  },
+  "cursor": null
+}

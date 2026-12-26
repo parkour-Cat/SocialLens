@@ -8,7 +8,8 @@ was left open in (`_tab`) so the next call can scroll it.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+import re
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 
 from ...models.social import MediaItem, Metrics, SocialComment, SocialPost, SocialUser, UserMetrics
@@ -48,11 +49,14 @@ def _int(v: Any) -> int | None:
 
 def _ts(v: Any) -> str | None:
     n = _int(v)
-    if not n:
+    if not n or n < 0:
         return None
     if n > 10**12:
         n //= 1000
-    return datetime.fromtimestamp(n, tz=timezone.utc).isoformat(timespec="seconds")
+    try:
+        return datetime.fromtimestamp(n, tz=timezone.utc).isoformat(timespec="seconds")
+    except (OverflowError, ValueError, OSError):
+        return None
 
 
 def _user(u: Any) -> SocialUser | None:
@@ -143,12 +147,68 @@ def _capture_body(raw: Any) -> dict:
 # ---- search -------------------------------------------------------------------
 
 
+def _search_day(text: str, captured: datetime | None) -> date | None:
+    """Resolve the displayed calendar date, never fabricate a time of day."""
+    try:
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+            day = date.fromisoformat(text)
+            return day if captured is None or day <= captured.date() else None
+        if captured is None:
+            return None  # Never date an old recording relative to the replay clock.
+        if re.fullmatch(r"\d{2}-\d{2}", text):
+            month, day_num = map(int, text.split("-"))
+            year = captured.year - int((month, day_num) > (captured.month, captured.day))
+            return date(year, month, day_num)
+        days = {"刚刚": 0, "今天": 0, "昨天": 1, "前天": 2}
+        if text in days:
+            return captured.date() - timedelta(days=days[text])
+        if match := re.fullmatch(r"(\d{1,3})\s*(秒|分钟|小时|天)前", text):
+            seconds = {"秒": 1, "分钟": 60, "小时": 3600, "天": 86400}
+            return (captured - timedelta(seconds=int(match[1]) * seconds[match[2]])).date()
+    except (OverflowError, ValueError):
+        return None
+    return None
+
+
+def _fill_search_day(post: SocialPost, captured: datetime | None, dom_text: Any) -> None:
+    tags = post.raw.get("corner_tag")
+    candidates = [
+        ("corner_tag", tag.get("text"))
+        for tag in (tags if isinstance(tags, list) else [])
+        if _g(tag, "type") == "publish_time"
+    ]
+    candidates.append(("dom", dom_text))
+    for source, text in candidates:
+        if not isinstance(text, str):
+            continue
+        text = text.strip()
+        day = _search_day(text, captured)
+        if day is not None:
+            post.publish_time = day.isoformat()
+            post.raw.update(
+                published_text=text,
+                publish_time_source=source,
+                publish_time_precision="day" if text == post.publish_time else "estimated_day",
+            )
+            return
+
+
 def parse_search_posts(raw: Any) -> dict:
     body = _capture_body(raw)
     if body.get("success") is False or body.get("code") not in (None, 0):
         raise ValueError(f"search failed: code={body.get('code')} msg={body.get('msg')}")
     d = body.get("data") or {}
     posts = [p for it in d.get("items") or [] if _g(it, "model_type", "modelType") in (None, "note") and (p := _card_post(it))]
+    # Extension captures carry a millisecond timestamp. XHS labels use Beijing time.
+    captured = None
+    if isinstance(raw.get("ts"), (int, float)) and raw["ts"] > 0:
+        try:
+            captured = datetime.fromtimestamp(raw["ts"] / 1000, tz=timezone(timedelta(hours=8)))
+        except (OverflowError, ValueError, OSError):
+            pass
+    for post in posts:
+        if not post.publish_time:
+            _fill_search_day(post, captured, _g(raw.get("_date_labels"), post.id))
     return _list_result(posts, d.get("has_more"), _tab(raw))
 
 
@@ -275,6 +335,9 @@ def _comment(c: dict, post_id: str, parent_id: str | None = None) -> SocialComme
 
 def parse_get_comments(raw: Any) -> dict:
     body = _capture_body(raw)
+    if body.get("success") is False or body.get("code") not in (None, 0, "0"):
+        # An explicit business error is not evidence of an empty list or a specific risk event.
+        raise ValueError("comment page returned an unsuccessful response")
     d = body.get("data") or {}
     post_id = ""
     if isinstance(raw, dict) and "note_id=" in str(raw.get("url", "")):

@@ -101,3 +101,60 @@ def test_tiktok_comments():
 def test_tiktok_replies():
     r = tp.parse_get_replies(load("tiktok", "get_replies"))
     assert r["items"] and all(x["parent_id"] == r["items"][0]["parent_id"] for x in r["items"]) and r["items"][0]["content"]
+
+
+def test_zhihu_contract_core_parsers():
+    ans = {
+        "type": "answer",
+        "id": 101,
+        "content": "<p>Answer body</p>",
+        "voteup_count": 50,
+        "comment_count": 6,
+        "created_time": 1760000000,
+        "question": {"id": 900, "title": "<em>Q</em> Title"},
+        "author": {"url_token": "alice", "name": "<em>Alice</em>", "headline": "eng", "follower_count": 200, "avatar_url_template": "https://pic/{size}.jpg"},
+    }
+    art = {"type": "article", "id": 202, "title": "Article", "content": "<p><img src=\"https://pic/a.jpg\">text</p>", "voteup_count": 20, "created": 1760000000, "author": ans["author"]}
+    qst = {"type": "question", "id": 303, "title": "Question", "detail": "<p>detail</p>", "answer_count": 12, "follower_count": 300, "visit_count": 9000}
+
+    sp = zp.parse_search_posts({"url": "https://www.zhihu.com/search", "_tab": 1, "body": {"paging": {"is_end": False}, "data": [{"type": "search_result", "object": ans}, {"type": "search_result", "object": art}, {"type": "search_result", "object": qst}]}})
+    assert [i["id"] for i in sp["items"]] == ["answer:101", "article:202", "question:303"]
+    assert "<em>" not in sp["items"][0]["title"] and "<em>" not in sp["items"][0]["author"]["name"]
+    assert sp["items"][1]["type"] == "image" and sp["items"][2]["metrics"]["views"] == 9000
+
+    su = zp.parse_search_users({"url": "https://www.zhihu.com/search", "_tab": 2, "body": {"paging": {"is_end": True}, "data": [{"type": "search_result", "object": {"type": "people", **ans["author"]}}]}})
+    assert su["items"][0]["id"] == "alice" and "<em>" not in su["items"][0]["name"] and su["cursor"] is None
+
+    p_ssr = zp.parse_get_post({"href": "https://www.zhihu.com/question/900/answer/101", "text": '{"initialState":{"entities":{"answers":{"101":{"id":101,"content":"<p>hi</p>","voteupCount":15,"commentCount":2,"createdTime":1760000000,"question":{"id":900,"title":"QT"},"author":{"urlToken":"alice","name":"Alice"}}}}}}'})
+    assert p_ssr["id"] == "answer:101" and p_ssr["metrics"]["likes"] == 15
+
+    u_ssr = zp.parse_get_user({"href": "https://www.zhihu.com/people/alice", "text": '{"initialState":{"entities":{"users":{"alice":{"urlToken":"alice","name":"Alice","followerCount":88,"answerCount":7}}}}}'})
+    assert u_ssr["id"] == "alice" and u_ssr["metrics"]["followers"] == 88 and u_ssr["metrics"]["posts"] == 7
+
+    up = zp.parse_get_user_posts({"url": "https://www.zhihu.com/members/alice/answers", "_tab": 3, "body": {"paging": {"is_end": False}, "data": [ans]}})
+    assert up["items"][0]["id"] == "answer:101" and up["cursor"]
+
+    feed = zp.parse_get_feed({"url": "https://www.zhihu.com/topstory", "_tab": 4, "body": {"paging": {"is_end": True}, "data": [{"target": art}]}})
+    assert feed["items"][0]["id"] == "article:202"
+
+    tr = zp.parse_get_trending({"text": '{"initialState":{"topstory":{"hotList":[{"cardId":"Q_900","target":{"titleArea":{"text":"Hot Q"},"metricsArea":{"text":"120 万热度"},"excerptArea":{"text":"ex"},"link":{"url":"https://www.zhihu.com/question/900"}},"feedSpecific":{"answerCount":30}}]}}}'})
+    assert tr["kind"] == "topics" and tr["items"][0]["heat"] == 1200000
+
+    cm = zp.parse_get_comments({
+        "url": "https://www.zhihu.com/api/v4/comment_v5/answers/101/root_comment",
+        "_tab": 5,
+        "body": {
+            "paging": {"is_end": False, "totals": 10},
+            "data": [{"id": 1, "content": "<p>root</p>", "like_count": 4, "created_time": 1760000000, "author": {"member": ans["author"]}, "child_comments": [{"id": 2, "content": "<p>child</p>", "like_count": 1, "created_time": 1760000001, "author": {"member": ans["author"]}}]}],
+        },
+    })
+    assert len(cm["items"]) == 2 and cm["items"][1]["parent_id"] == "1" and cm["total"] == 10
+
+    rp = zp.parse_get_replies({
+        "url": "https://www.zhihu.com/api/v4/comment_v5/comment/1/child_comment",
+        "_tab": 6,
+        "_snippet": "root",
+        "_page": 2,
+        "body": {"paging": {"is_end": False}, "data": [{"id": 3, "content": "<p>sub</p>", "like_count": 0, "created_time": 1760000002, "author": {"member": ans["author"]}}]},
+    })
+    assert rp["items"][0]["parent_id"] == "1" and rp["cursor"]

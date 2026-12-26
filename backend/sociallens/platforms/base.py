@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-Strategy = Literal["call", "navigate"]
+Strategy = Literal["call", "navigate", "backend"]
 RiskLevel = Literal["low", "medium", "high"]
 
 
@@ -40,6 +40,7 @@ STANDARD_ACTIONS: dict[str, str | None] = {
     "get_user_posts": "posts",
     "get_feed": "posts",
     "get_trending": None,  # posts on some platforms, topics on others
+    "get_transcript": None,  # structured subtitles / transcript
 }
 
 
@@ -57,6 +58,8 @@ class Capability:
     kind: str | None = None
     # Plumbing (echo, stream URLs for downloads, dev probes): never exposed as an action to call.
     internal: bool = False
+    # Optional browser fallback strategy when a "backend" capability hits a block/403/429.
+    fallback_strategy: Literal["call", "navigate"] | None = None
 
     @property
     def standard(self) -> bool:
@@ -76,7 +79,11 @@ class PlatformAdapter:
     domains: tuple[str, ...] = ()
     risk_level: RiskLevel = "medium"
     rate_limit: RateLimit = RateLimit()
+    action_rate_limits: dict[str, RateLimit] = {}
     capabilities: dict[str, Capability] = {}
+
+    def rate_limit_for(self, action: str) -> RateLimit:
+        return self.action_rate_limits.get(action, self.rate_limit)
 
     def capability(self, action: str) -> Capability | None:
         return self.capabilities.get(action)
@@ -93,6 +100,12 @@ class PlatformAdapter:
     def parse(self, action: str, raw: Any) -> Any:
         """Turn the extension's raw payload into unified models. Default: passthrough."""
         return raw
+
+    async def fetch_backend(self, action: str, params: dict[str, Any], *, proxy: str | None = None) -> Any:
+        """Fetch raw payload directly from the backend for strategy='backend' capabilities."""
+        from ...models.errors import ErrorCode, SocialLensError
+
+        raise SocialLensError(ErrorCode.UNSUPPORTED, f"{self.id}.{action} has no backend fetcher")
 
     async def download_sources(self, post: dict[str, Any], run: Any, params: dict[str, Any]) -> list[dict[str, Any]]:
         """Downloadable sources of a parsed post (see download/__init__.py for the dict shape).
@@ -127,6 +140,21 @@ class PlatformAdapter:
                 "page_loads": self.rate_limit.page_loads,
                 "window_s": self.rate_limit.window_s,
             },
+            **(
+                {
+                    "action_rate_limits": {
+                        act: {
+                            "interval_s": rl.interval_s,
+                            "jitter_s": rl.jitter_s,
+                            "page_loads": rl.page_loads,
+                            "window_s": rl.window_s,
+                        }
+                        for act, rl in self.action_rate_limits.items()
+                    }
+                }
+                if self.action_rate_limits
+                else {}
+            ),
             "capabilities": [
                 {
                     "action": c.action,
@@ -137,6 +165,7 @@ class PlatformAdapter:
                     "internal": c.internal,
                     **({"params": dict(c.params)} if c.params else {}),
                     **({"kind": c.kind} if c.kind else {}),
+                    **({"fallback_strategy": c.fallback_strategy} if c.fallback_strategy else {}),
                 }
                 for c in self.capabilities.values()
             ],

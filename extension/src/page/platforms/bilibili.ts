@@ -196,6 +196,45 @@ const getTrending: PageAction = async (p, ctx) => {
   return { ...body, _page: page };
 };
 
+const getTranscript: PageAction = async (p, ctx) => {
+  const postId = requireId(p, "id");
+  const wantLang = (param(p, "lang") ?? "").toLowerCase();
+  let aid: number;
+  let cid = Number(param(p, "cid") ?? 0);
+  if (!cid) {
+    const key: Record<string, string | number> = /^\d+$/.test(postId) ? { aid: postId } : { bvid: postId };
+    const view = await wbiGet(ctx, "/x/web-interface/wbi/view", key);
+    aid = Number(view.data?.aid);
+    cid = Number(view.data?.cid);
+    if (!aid || !cid) throw new PageError("not_found", `cannot resolve aid/cid for ${postId}`);
+  } else {
+    aid = await resolveAid(ctx, postId);
+  }
+  const info = await wbiGet(ctx, "/x/player/wbi/v2", { aid, cid });
+  const tracks = (info.data?.subtitle?.subtitles ?? []) as Record<string, unknown>[];
+  if (!tracks.length) {
+    throw new PageError("not_found", "no subtitles available for this video (login required for AI subtitles)");
+  }
+  let track = wantLang
+    ? tracks.find((t) => String(t.lan ?? "").toLowerCase() === wantLang) ??
+      tracks.find((t) => String(t.lan ?? "").toLowerCase().includes(wantLang))
+    : undefined;
+  if (!track) {
+    track =
+      tracks.find((t) => !String(t.lan ?? "").startsWith("ai-") && Number(t.ai_type ?? 0) === 0) ??
+      tracks.find((t) => String(t.lan ?? "") === "ai-zh") ??
+      tracks[0];
+  }
+  let subUrl = String(track.subtitle_url ?? "");
+  if (subUrl.startsWith("//")) subUrl = "https:" + subUrl;
+  if (!subUrl) throw new PageError("not_found", "selected subtitle track has no URL");
+  // Do NOT send credentials: Bilibili subtitle CDN returns Access-Control-Allow-Origin: *
+  const res = await ctx.fetch(subUrl);
+  if (!res.ok) throw new PageError("extension_error", `subtitle CDN HTTP ${res.status}`);
+  const subJson = (await res.json()) as { body?: unknown[] };
+  return { post_id: postId, cid, track, tracks, body: subJson.body ?? [] };
+};
+
 const getUserPosts: PageAction = async (p, ctx) => {
   const mid = requireId(p);
   const page = intParam(p, "page", 1);
@@ -215,6 +254,6 @@ export const bilibiliPage: PagePlatform = {
     get_user: getUser,
     get_comments: getComments,
     get_user_posts: getUserPosts, get_play_url: getPlayUrl,
-    get_replies: getReplies, get_trending: getTrending,
+    get_replies: getReplies, get_trending: getTrending, get_transcript: getTranscript,
   },
 };

@@ -15,13 +15,33 @@ KINDS = ("posts", "users", "comments")
 @router.get("/items")
 async def list_items(
     request: Request,
-    kind: str = Query(default="posts", pattern="^(posts|users|comments)$"),
+    kind: str = Query(default="posts", pattern="^(posts|users|comments|all)$"),
     platform: str | None = None,
+    q: str | None = None,
+    author: str | None = None,
+    since: str | None = None,
+    until: str | None = None,
+    min_likes: int | None = Query(default=None, ge=0),
+    order: str = Query(default="updated", pattern="^(updated|published|likes)$"),
     limit: int = Query(default=100, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
 ):
-    """Locally cached items (posts / users / comments) that data routes returned, newest first."""
+    """Search and browse locally cached items (posts / users / comments / all)."""
     st = state(request)
-    return ok(st.db.list_items(kind, platform, limit))
+    return ok(
+        st.db.search_items(
+            kind=kind,
+            platform=platform,
+            q=q,
+            author=author,
+            since=since,
+            until=until,
+            min_likes=min_likes,
+            order=order,
+            limit=limit,
+            offset=offset,
+        )
+    )
 
 
 @router.get("/items/{kind}/{platform}/{item_id}")

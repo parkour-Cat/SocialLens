@@ -88,11 +88,12 @@ def summarize(rows: list[dict[str, Any]]) -> dict[str, Any] | None:
 
 
 class HealthManager:
-    def __init__(self, registry: PlatformRegistry, tasks: TaskManager, hub: ExtensionHub, db: Database, interval_min: float) -> None:
+    def __init__(self, registry: PlatformRegistry, tasks: TaskManager, hub: ExtensionHub, db: Database, interval_min: float, traces: Any = None) -> None:
         self.registry = registry
         self.tasks = tasks
         self.hub = hub
         self.db = db
+        self.traces = traces
         self.interval_s = max(0.0, float(interval_min)) * 60
         self._loop: asyncio.Task | None = None
         self._current: Task | None = None
@@ -182,29 +183,37 @@ class HealthManager:
         probe = PROBES.get(platform)
         if probe is None or self.registry.get(platform) is None:
             rec["message"] = "no probe for this platform"
-        elif not self.hub.online:
-            rec.update(action=probe[0], state="blocked", code=ErrorCode.EXTENSION_OFFLINE.value, message="extension is not connected")
-        elif self.hub.tab_states.get(platform, {}).get("logged_in") is False:
-            # Probing an anonymous session would only measure the login wall; skip the page load.
-            rec.update(action=probe[0], state="blocked", code=ErrorCode.NOT_LOGGED_IN.value, message="not signed in")
         else:
             action, params = probe
-            rec["action"] = action
-            t0 = time.monotonic()
-            try:
-                self.tasks.note_context(platform, "health")
-                task = await self.tasks.run(platform, action, dict(params), timeout_s=PROBE_TIMEOUT_S)
-                data = task.result if isinstance(task.result, dict) else {}
-                items = len(data.get("items") or []) if "items" in data else None
-                rec.update(state=classify(None, items), items=items, message=None if items != 0 else "empty list")
-            except SocialLensError as e:
-                rec.update(state=classify(e.to_dict(), None), code=e.raw_code, message=e.message[:300])
-            except Exception as e:  # noqa: BLE001
-                rec.update(state="broken", code=ErrorCode.INTERNAL.value, message=repr(e)[:300])
-            rec["elapsed_ms"] = int((time.monotonic() - t0) * 1000)
+            cap = self.registry.get(platform).capability(action)
+            is_backend = cap is not None and cap.strategy == "backend"
+            if not is_backend and not self.hub.online:
+                rec.update(action=action, state="blocked", code=ErrorCode.EXTENSION_OFFLINE.value, message="extension is not connected")
+            elif not is_backend and self.hub.tab_states.get(platform, {}).get("logged_in") is False:
+                # Probing an anonymous session would only measure the login wall; skip the page load.
+                rec.update(action=action, state="blocked", code=ErrorCode.NOT_LOGGED_IN.value, message="not signed in")
+            else:
+                rec["action"] = action
+                t0 = time.monotonic()
+                try:
+                    self.tasks.note_context(platform, "health")
+                    task = await self.tasks.run(platform, action, dict(params), timeout_s=PROBE_TIMEOUT_S)
+                    data = task.result if isinstance(task.result, dict) else {}
+                    items = len(data.get("items") or []) if "items" in data else None
+                    rec.update(state=classify(None, items), items=items, message=None if items != 0 else "empty list")
+                except SocialLensError as e:
+                    rec.update(state=classify(e.to_dict(), None), code=e.raw_code, message=e.message[:300])
+                except Exception as e:  # noqa: BLE001
+                    rec.update(state="broken", code=ErrorCode.INTERNAL.value, message=repr(e)[:300])
+                rec["elapsed_ms"] = int((time.monotonic() - t0) * 1000)
         self.db.save_health(rec)
         if rec["state"] in ("broken", "blocked"):
             log.warning("health probe not ok", platform=platform, state=rec["state"], code=rec["code"], message=rec["message"])
+        if rec["state"] == "broken" and self.traces is not None:
+            try:
+                self.traces.save(platform, rec["action"] or "probe", "health_broken", error_code=rec.get("code"), error_message=rec.get("message"))
+            except Exception as e:  # noqa: BLE001
+                log.warning("trace write failed", platform=platform, error=repr(e))
         return rec
 
     # ---- read --------------------------------------------------------------

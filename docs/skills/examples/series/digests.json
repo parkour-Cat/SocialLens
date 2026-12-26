@@ -1,0 +1,232 @@
+[
+  {
+    "platform": "bilibili",
+    "task_id": "demo-1",
+    "data": {
+      "post": {
+        "id": "BV1Demo00001",
+        "title": "访谈剪辑入门",
+        "author": "示例作者",
+        "url": null,
+        "publish_time": "2026-11-19T03:00:00+00:00",
+        "metrics": {
+          "comments": 8
+        }
+      },
+      "stats": {
+        "fetched": 8,
+        "top_level": 8,
+        "top_level_with_text": 8,
+        "top_level_accounts": 7,
+        "top_level_without_author_ref": 0,
+        "replies": 0,
+        "without_text": 0,
+        "reported_total": 8,
+        "reported_total_source": "post",
+        "first": null,
+        "last": null,
+        "likes": {
+          "sum": 45,
+          "max": 15,
+          "median": 4.5,
+          "top20_share": 1.0
+        },
+        "busiest_days": [],
+        "repeat_authors": [
+          {
+            "author": "样例1",
+            "author_ref": "A1",
+            "comments": 2
+          }
+        ]
+      },
+      "top_comments": [
+        {"ref": "T1", "likes": 15, "time": null, "author": "样例1", "text": "Mac 上怎样只把字幕导出来？", "author_ref": "A1"},
+        {"ref": "T2", "likes": 11, "time": null, "author": "样例1", "text": "能不能保存成 SRT 文件？", "author_ref": "A1"},
+        {"ref": "T3", "likes": 7, "time": null, "author": "样例3", "text": "转场怎么做的？", "author_ref": "A2"},
+        {"ref": "T4", "likes": 5, "time": null, "author": "样例4", "text": "录音有一点回声", "author_ref": "A3"},
+        {"ref": "T5", "likes": 4, "time": null, "author": "样例5", "text": "多机位那段能慢点吗", "author_ref": "A4"},
+        {"ref": "T6", "likes": 2, "time": null, "author": "样例6", "text": "请问有练习素材吗", "author_ref": "A5"},
+        {"ref": "T7", "likes": 1, "time": null, "author": "样例7", "text": "想看调色课", "author_ref": "A6"},
+        {"ref": "T8", "likes": 0, "time": null, "author": "样例8", "text": "预览时有点卡", "author_ref": "A7"}
+      ],
+      "others": [],
+      "collect": {
+        "task_id": "demo-1",
+        "status": "done",
+        "complete": true,
+        "stopped_by": "no_more",
+        "pages": 1,
+        "total": 8,
+        "error": null
+      }
+    }
+  },
+  {
+    "platform": "bilibili",
+    "task_id": "demo-2",
+    "data": {
+      "post": null,
+      "stats": {
+        "fetched": 7,
+        "top_level": 7,
+        "top_level_with_text": 7,
+        "top_level_accounts": 7,
+        "top_level_without_author_ref": 0,
+        "replies": 0,
+        "without_text": 0,
+        "reported_total": 7,
+        "reported_total_source": "comment_list",
+        "first": null,
+        "last": null,
+        "likes": {
+          "sum": 45,
+          "max": 15,
+          "median": 5,
+          "top20_share": 1.0
+        },
+        "busiest_days": [],
+        "repeat_authors": []
+      },
+      "top_comments": [
+        {"ref": "T1", "likes": 15, "time": null, "author": "样例1", "text": "能把字幕单独存一份吗，不想压在视频里。", "author_ref": "A1"},
+        {"ref": "T2", "likes": 11, "time": null, "author": "样例2", "text": "两段音频怎么对齐？", "author_ref": "A2"},
+        {"ref": "T3", "likes": 7, "time": null, "author": "样例3", "text": "快捷键在哪修改？", "author_ref": "A3"},
+        {"ref": "T4", "likes": 5, "time": null, "author": "样例4", "text": "时间线看不清楚", "author_ref": "A4"},
+        {"ref": "T5", "likes": 4, "time": null, "author": "样例5", "text": "剪完了才发现片尾多了十秒", "author_ref": "A5"},
+        {"ref": "T6", "likes": 2, "time": null, "author": "样例6", "text": "求字体名", "author_ref": "A6"},
+        {"ref": "T7", "likes": 1, "time": null, "author": "样例7", "text": "这次音量刚好", "author_ref": "A7"}
+      ],
+      "others": [],
+      "resolved": {
+        "platform": "bilibili",
+        "id": "BV1Demo00002"
+      },
+      "collect": {
+        "task_id": "demo-2",
+        "status": "done",
+        "complete": true,
+        "stopped_by": "no_more",
+        "pages": 1,
+        "total": 7,
+        "error": null
+      }
+    }
+  },
+  {
+    "platform": "bilibili",
+    "task_id": "demo-3",
+    "data": {
+      "post": {
+        "id": "BV1Demo00003",
+        "title": "剪辑完成后的导出设置",
+        "author": "示例作者",
+        "url": null,
+        "publish_time": "2026-11-04T03:00:00+00:00",
+        "metrics": {
+          "comments": 160
+        }
+      },
+      "stats": {
+        "fetched": 6,
+        "top_level": 6,
+        "top_level_with_text": 6,
+        "top_level_accounts": 6,
+        "top_level_without_author_ref": 0,
+        "replies": 0,
+        "without_text": 0,
+        "reported_total": 160,
+        "reported_total_source": "post",
+        "first": null,
+        "last": null,
+        "likes": {
+          "sum": 44,
+          "max": 15,
+          "median": 6.0,
+          "top20_share": 1.0
+        },
+        "busiest_days": [],
+        "repeat_authors": []
+      },
+      "top_comments": [
+        {"ref": "T1", "likes": 15, "time": null, "author": "样例1", "text": "我已经把字幕单独导出了，照着做就行。", "author_ref": "A1"},
+        {"ref": "T2", "likes": 11, "time": null, "author": "样例2", "text": "视频导出来没声音，怎么办？", "author_ref": "A2"},
+        {"ref": "T3", "likes": 7, "time": null, "author": "样例3", "text": "竖版视频怎么裁切？", "author_ref": "A3"},
+        {"ref": "T4", "likes": 5, "time": null, "author": "样例4", "text": "我用的是 Windows 版", "author_ref": "A4"},
+        {"ref": "T5", "likes": 4, "time": null, "author": "样例5", "text": "开头声音有点轻", "author_ref": "A5"},
+        {"ref": "T6", "likes": 2, "time": null, "author": "样例6", "text": "希望能标一下导出设置的时间点", "author_ref": "A6"}
+      ],
+      "others": [],
+      "collect": {
+        "task_id": "demo-3",
+        "status": "done",
+        "complete": false,
+        "stopped_by": "limit",
+        "pages": 1,
+        "total": 160,
+        "error": null
+      }
+    }
+  },
+  {
+    "platform": "bilibili",
+    "task_id": "demo-1-alt",
+    "data": {
+      "post": {
+        "id": "BV1Demo00001",
+        "title": "访谈剪辑入门",
+        "author": "示例作者",
+        "url": null,
+        "publish_time": "2026-11-19T03:00:00+00:00",
+        "metrics": {
+          "comments": 8
+        }
+      },
+      "stats": {
+        "fetched": 2,
+        "top_level": 2,
+        "top_level_with_text": 2,
+        "top_level_accounts": 1,
+        "top_level_without_author_ref": 0,
+        "replies": 0,
+        "without_text": 0,
+        "reported_total": 8,
+        "reported_total_source": "post",
+        "first": null,
+        "last": null,
+        "likes": {
+          "sum": 26,
+          "max": 15,
+          "median": 13.0,
+          "top20_share": 1.0
+        },
+        "busiest_days": [],
+        "repeat_authors": [
+          {
+            "author": "样例1",
+            "author_ref": "A1",
+            "comments": 2
+          }
+        ]
+      },
+      "top_comments": [
+        {"ref": "T1", "likes": 15, "time": null, "author": "样例1", "text": "Mac 上怎样只把字幕导出来？", "author_ref": "A1"},
+        {"ref": "T2", "likes": 11, "time": null, "author": "样例1", "text": "能不能保存成 SRT 文件？", "author_ref": "A1"}
+      ],
+      "others": [],
+      "resolved": {
+        "platform": "bilibili",
+        "id": "910000001"
+      },
+      "collect": {
+        "task_id": "demo-1-alt",
+        "status": "done",
+        "complete": false,
+        "stopped_by": "limit",
+        "pages": 1,
+        "total": 8,
+        "error": null
+      }
+    }
+  }
+]

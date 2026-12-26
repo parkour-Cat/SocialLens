@@ -1,0 +1,178 @@
+{
+  "platform": "bilibili",
+  "data": {
+    "items": [
+      {
+        "platform": "bilibili",
+        "type": "video",
+        "title": "剪辑跟练｜把三段镜头排成一个故事",
+        "author": {
+          "id": "example-author"
+        },
+        "id": "BV1Demo00001",
+        "metrics": {
+          "views": 800
+        },
+        "publish_time": "2026-12-11T08:00:00+00:00",
+        "raw": {
+          "aid": 1001,
+          "length": "02:30"
+        }
+      },
+      {
+        "platform": "bilibili",
+        "type": "video",
+        "title": "设备开箱｜桌面补光灯",
+        "author": {
+          "id": "example-author"
+        },
+        "id": "BV1Demo00002",
+        "metrics": {
+          "views": 62000
+        },
+        "publish_time": "2026-12-10T08:00:00+00:00",
+        "raw": {
+          "aid": 1002,
+          "length": "02:30"
+        }
+      },
+      {
+        "platform": "bilibili",
+        "type": "video",
+        "title": "剪辑跟练｜同一组镜头，两种讲法",
+        "author": {
+          "id": "example-author"
+        },
+        "id": "BV1Demo00003",
+        "metrics": {
+          "views": 1450
+        },
+        "publish_time": "2026-12-09T08:00:00+00:00",
+        "raw": {
+          "aid": 1003,
+          "length": "02:30"
+        }
+      },
+      {
+        "platform": "bilibili",
+        "type": "video",
+        "title": "剪辑跟练｜镜头顺序错了怎么看",
+        "author": {
+          "id": "example-author"
+        },
+        "id": "BV1Demo00004",
+        "metrics": {
+          "views": 750
+        },
+        "publish_time": "2026-12-08T08:00:00+00:00",
+        "raw": {
+          "aid": 1004,
+          "length": "02:30"
+        }
+      },
+      {
+        "platform": "bilibili",
+        "type": "video",
+        "title": "剪辑跟练｜用动作连接画面",
+        "author": {
+          "id": "example-author"
+        },
+        "id": "BV1Demo00005",
+        "metrics": {
+          "views": 640
+        },
+        "publish_time": "2026-12-07T08:00:00+00:00",
+        "raw": {
+          "aid": 1005,
+          "length": "02:30"
+        }
+      },
+      {
+        "platform": "bilibili",
+        "type": "video",
+        "title": "剪辑跟练｜同一组镜头，两种讲法",
+        "author": {
+          "id": "example-author"
+        },
+        "id": "av1003",
+        "metrics": {
+          "views": 3100
+        },
+        "publish_time": "2026-12-09T08:00:00+00:00",
+        "raw": {
+          "aid": 1003,
+          "length": "02:30"
+        }
+      },
+      {
+        "platform": "bilibili",
+        "type": "video",
+        "title": "剪辑跟练｜人物出场怎么剪",
+        "author": {
+          "id": "example-author"
+        },
+        "id": "BV1Demo00007",
+        "metrics": {
+          "views": 810
+        },
+        "publish_time": "2026-12-05T08:00:00+00:00",
+        "raw": {
+          "aid": 1007,
+          "length": "02:30"
+        }
+      },
+      {
+        "platform": "bilibili",
+        "type": "video",
+        "title": "剪辑跟练｜景别切换",
+        "author": {
+          "id": "example-author"
+        },
+        "id": "BV1Demo00008",
+        "metrics": {
+          "views": null
+        },
+        "publish_time": "2026-12-04T08:00:00+00:00",
+        "raw": {
+          "aid": 1008,
+          "length": "02:30"
+        }
+      },
+      {
+        "platform": "bilibili",
+        "type": "video",
+        "title": "剪辑跟练｜一支片子两种节奏",
+        "author": {
+          "id": "example-author"
+        },
+        "id": "BV1Demo00009",
+        "metrics": {
+          "views": 18000
+        },
+        "publish_time": "2025-12-01T09:00:00+00:00",
+        "raw": {
+          "aid": 1009,
+          "length": "02:30"
+        }
+      },
+      {
+        "platform": "bilibili",
+        "type": "video",
+        "title": "剪辑跟练｜口播怎么选画面",
+        "author": {
+          "id": "example-author"
+        },
+        "id": "BV1Demo00010",
+        "metrics": {
+          "views": 9200
+        },
+        "publish_time": null,
+        "raw": {
+          "aid": 1010,
+          "length": "02:30"
+        }
+      }
+    ],
+    "total": 10
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "planned_change": "cover",
+  "actual_changes": ["cover"],
+  "A": {
+    "platform": "xiaohongshu",
+    "account": "creator-1",
+    "format": "image",
+    "topic": "editing-practice",
+    "source": "recommendations",
+    "traffic": "organic",
+    "hours": 48,
+    "path": ["impressions", "opens", "completed_reads"],
+    "base": 800,
+    "step": 80,
+    "goal": 40
+  },
+  "B": {
+    "platform": "xiaohongshu",
+    "account": "creator-1",
+    "format": "image",
+    "topic": "editing-practice",
+    "source": "recommendations",
+    "traffic": "organic",
+    "hours": 48,
+    "path": ["impressions", "opens", "completed_reads"],
+    "base": 1600,
+    "step": 200,
+    "goal": 60
+  }
+}

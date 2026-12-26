@@ -12,6 +12,7 @@ from .platforms.registry import PlatformRegistry
 from .storage.db import Database
 from .storage.raw import RawStore
 from .storage.retention import RetentionManager
+from .storage.traces import TraceStore
 from .tasks.manager import TaskManager
 from .ws.hub import ExtensionHub
 
@@ -29,3 +30,4 @@ class AppState:
     collects: CollectManager
     health: HealthManager
     retention: RetentionManager
+    traces: TraceStore | None = None

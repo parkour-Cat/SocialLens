@@ -1,0 +1,67 @@
+{
+  "platform": "bilibili",
+  "task_id": "demo-comments",
+  "data": {
+    "post": {
+      "id": null,
+      "title": "桌面剪辑课 · 第三期",
+      "author": null,
+      "url": null,
+      "publish_time": null,
+      "metrics": {}
+    },
+    "stats": {
+      "fetched": 22,
+      "top_level": 3,
+      "top_level_with_text": 2,
+      "replies": 19,
+      "without_text": 1,
+      "reported_total": 480,
+      "reported_total_source": "comment_list",
+      "first": null,
+      "last": null,
+      "likes": {
+        "sum": 978,
+        "max": 900,
+        "median": 0.0,
+        "top20_share": 1.0
+      },
+      "busiest_days": [],
+      "repeat_authors": []
+    },
+    "top_comments": [
+      {"ref": "T1", "likes": 900, "time": null, "author": null, "text": "求讲调色！"},
+      {"ref": "T2", "likes": 4, "time": null, "author": null, "text": "已经解决了，刚才忘了选字幕轨道。", "reply_to": "1", "parent_ref": "T3"},
+      {"ref": "T3", "likes": 2, "time": null, "author": null, "text": "Mac 版点导出字幕没反应，能专门出一期吗？"},
+      {"ref": "T4", "likes": 0, "time": null, "author": null, "text": "你用的哪个版本？", "reply_to": "1", "parent_ref": "T3"},
+      {"ref": "T5", "likes": 0, "time": null, "author": null, "text": "有碰到提示吗？", "reply_to": "1", "parent_ref": "T3"},
+      {"ref": "T6", "likes": 0, "time": null, "author": null, "text": "是不是要先选轨道？", "reply_to": "1", "parent_ref": "T3"},
+      {"ref": "T7", "likes": 0, "time": null, "author": null, "text": "选中了吗", "reply_to": "1", "parent_ref": "T3"},
+      {"ref": "T8", "likes": 0, "time": null, "author": null, "text": "我这边正常", "reply_to": "1", "parent_ref": "T3"},
+      {"ref": "T9", "likes": 0, "time": null, "author": null, "text": "导出入口在菜单里", "reply_to": "1", "parent_ref": "T3"},
+      {"ref": "T10", "likes": 0, "time": null, "author": null, "text": "楼主再试试", "reply_to": "1", "parent_ref": "T3"},
+      {"ref": "T11", "likes": 0, "time": null, "author": null, "text": "同问", "reply_to": "1", "parent_ref": "T3"},
+      {"ref": "T12", "likes": 0, "time": null, "author": null, "text": "我找找", "reply_to": "1", "parent_ref": "T3"},
+      {"ref": "T13", "likes": 0, "time": null, "author": null, "text": "先看下权限", "reply_to": "1", "parent_ref": "T3"},
+      {"ref": "T14", "likes": 0, "time": null, "author": null, "text": "提醒得好", "reply_to": "1", "parent_ref": "T3"},
+      {"ref": "T15", "likes": 0, "time": null, "author": null, "text": "试试重开", "reply_to": "1", "parent_ref": "T3"},
+      {"ref": "T16", "likes": 0, "time": null, "author": null, "text": "这个思路好", "reply_to": "1", "parent_ref": "T3"},
+      {"ref": "T17", "likes": 0, "time": null, "author": null, "text": "不用重装", "reply_to": "1", "parent_ref": "T3"},
+      {"ref": "T18", "likes": 0, "time": null, "author": null, "text": "重启试试", "reply_to": "1", "parent_ref": "T3"},
+      {"ref": "T19", "likes": 0, "time": null, "author": null, "text": "谢谢分享", "reply_to": "1", "parent_ref": "T3"},
+      {"ref": "T20", "likes": 0, "time": null, "author": null, "text": "插个眼", "reply_to": "1", "parent_ref": "T3"}
+    ],
+    "others": [
+      {"ref": "O1", "likes": 0, "time": null, "author": null, "text": "蹲一下后续", "reply_to": "1", "parent_ref": "T3"}
+    ],
+    "collect": {
+      "task_id": "demo-comments",
+      "status": "done",
+      "complete": false,
+      "stopped_by": "limit",
+      "pages": 1,
+      "total": 480,
+      "error": null
+    }
+  }
+}

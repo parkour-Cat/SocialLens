@@ -9,11 +9,13 @@
 
 ## 能力清单
 
+评论赞数优先读 `voteCount`，包括 0。无法解析时再读 `toolbar.likeCountNotliked`。两个值都不可用时保留为未知。
+
 | action | 状态 | 策略 | 说明 |
 |---|---|---|---|
 | search_posts | done | navigate | `/results?search_query=&sp=EgIQAQ%3D%3D`（视频过滤），首屏 `ytInitialData`，更多 `youtubei/v1/search` |
 | search_users | done | navigate | `/results?search_query=&sp=EgIQAg%3D%3D`（频道过滤），`channelRenderer` |
-| get_post | done | navigate | `/watch?v=`，`ytInitialPlayerResponse.videoDetails` + `microformat`，点赞数取 `ytInitialData` 里标签为「赞」的 `factoidRenderer`（备选：赞按钮 accessibilityText）；评论总数首屏没有（延迟加载），`metrics.comments` 为空，总数走 get_comments 的 `total` |
+| get_post | done | navigate | `/watch?v=`，`ytInitialPlayerResponse.videoDetails` + `microformat`，点赞数取 `ytInitialData` 里标签为「赞」的 `factoidRenderer`（备选：赞按钮 accessibilityText）；评论总数首屏没有（延迟加载），`metrics.comments` 为空，总数由 `get_comments` 的 `total` 提供。续页可能不含评论头，采集器保留最近的非空总数。详情无评论数时，摘要采用该值并标记 `reported_total_source=comment_list` |
 | get_comments | done | call in tab | 页面内 POST `youtubei/v1/next`，continuation 取自 `ytInitialData` 的 comment-item-section；下一页的 token 编进 cursor。滚动方式在我们的标签页里不触发评论加载，所以改为直接调接口 |
 | get_streams | done | navigate | `/watch?v=` 的 `ytInitialPlayerResponse.streamingData`。`formats[]`（渐进式）虽带明文 `url`，但 2026-09 实测后端直连和页面内 fetch 都 403（缺 PO token），`adaptiveFormats[]` 只有 SABR，没有地址。下载因此走 yt-dlp（需系统代理），此动作只在 `mode=progressive` 时用 |
 | get_user | done | navigate | `/@handle` 或 `/channel/UC...`，`metadata.channelMetadataRenderer` + 页头文本里的订阅数、视频数 |

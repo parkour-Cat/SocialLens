@@ -85,3 +85,24 @@ def test_comments_and_replies_from_classic_page():
     assert len(c2["items"]) >= 8 and c2["cursor"] and not ({i["id"] for i in c2["items"]} & {i["id"] for i in c["items"]})
     r = lp.parse_get_replies({**load("get_replies"), "_post_id": "7492928527202394113", "_comment_id": "7492930584621776896"})
     assert r["items"] and all(i["parent_id"] == "7492930584621776896" for i in r["items"]) and r["items"][0]["content"]
+
+
+@pytest.mark.parametrize(("counts", "expected"), [
+    ({"numLikes": 0, "reactionTypeCounts": [{"count": 9}]}, 0),
+    ({"numLikes": 4, "reactionTypeCounts": [{}]}, 4),
+    ({"reactionTypeCounts": [{"count": 0}]}, 0),
+    ({"reactionTypeCounts": [{"count": "3"}, {"count": 2}]}, 5),
+    ({}, None),
+    ({"reactionTypeCounts": []}, None),
+    ({"reactionTypeCounts": [{}]}, None),
+    ({"reactionTypeCounts": [{"count": 3}, {"count": "unknown"}]}, None),
+    ({"reactionTypeCounts": [None, {"count": 3}]}, None),
+])
+def test_comment_likes_require_a_total_or_complete_reaction_counts(counts, expected):
+    raw = {"_comment_id": "123", "included": [
+        {"entityUrn": "urn:li:fsd_comment:(456,activity:789)", "$type": "dash.Comment", "*socialDetail": "detail"},
+        {"entityUrn": "detail", "*totalSocialActivityCounts": "counts"},
+        {"entityUrn": "counts", **counts},
+    ]}
+    for parse in (lp.parse_get_comments, lp.parse_get_replies):
+        assert [row["likes"] for row in parse(raw)["items"]] == [expected]

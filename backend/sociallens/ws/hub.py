@@ -95,9 +95,11 @@ class ExtensionHub:
         auth_timeout_s: float,
         backend_version: str,
         allowed_origins: set[str] | None = None,
+        expected_actions: dict[str, set[str]] | None = None,
     ):
         self._token = token
         self._allowed_origins = allowed_origins or set()
+        self._expected_actions = expected_actions or {}
         self.page_reached: set[str] = set()  # task ids whose tab answered (see TaskManager.diagnosis)
         self._heartbeat_s = heartbeat_s
         self._auth_timeout_s = auth_timeout_s
@@ -118,6 +120,33 @@ class ExtensionHub:
     def _latest(self) -> ExtConn | None:
         return max(self._conns.values(), key=lambda c: c.seq) if self._conns else None
 
+    def warnings(self) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for conn in sorted(self._conns.values(), key=lambda c: c.seq):
+            if conn.version and conn.version != self._backend_version:
+                out.append({
+                    "code": "version_mismatch",
+                    "conn": conn.id,
+                    "extension_version": conn.version,
+                    "backend_version": self._backend_version,
+                    "hint": f"Extension {conn.id} runs v{conn.version} while backend is v{self._backend_version}; rebuild and reload it in chrome://extensions.",
+                })
+            if conn.actions and self._expected_actions:
+                missing: dict[str, list[str]] = {}
+                for pid, expected in sorted(self._expected_actions.items()):
+                    advertised = set(conn.actions.get(pid, ()))
+                    diff = sorted(expected - advertised)
+                    if diff:
+                        missing[pid] = diff
+                if missing:
+                    out.append({
+                        "code": "missing_actions",
+                        "conn": conn.id,
+                        "missing": missing,
+                        "hint": f"Extension {conn.id} is missing actions required by this backend; rebuild and reload it in chrome://extensions.",
+                    })
+        return out
+
     def status(self) -> dict[str, Any]:
         latest = self._latest()
         return {
@@ -129,6 +158,7 @@ class ExtensionHub:
             "connected_at": latest.connected_at if latest else None,
             "last_pong_age_s": round(time.monotonic() - latest.last_pong, 1) if latest else None,
             "pending_tasks": len(self._pending),
+            "warnings": self.warnings(),
         }
 
     @property

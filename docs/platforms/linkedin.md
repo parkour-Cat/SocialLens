@@ -72,6 +72,8 @@
 
 ### get_comments（navigate）
 
+评论和回复优先使用 `numLikes`，包括 0。总数缺失时，只有 `reactionTypeCounts` 非空且各项计数都能解析才合计。明细为空或缺项时，赞数保留为未知。
+
 - 触发方式：打开 `https://www.linkedin.com/feed/update/urn:li:activity:{id}/`（老版页面）。首页评论内嵌在 `<code id="bpr-guid-…">`（含 `feedDashUpdatesByBackendUrn`），帖子的 SocialDetail.comments.*elements 是顶层评论引用（首屏 8 条，paging.total 是总数）。
 - 续页：点「加载更多评论」→ `GET /voyager/api/graphql?variables=(count:10,numReplies:1,paginationToken:…,socialDetailUrn:…,sortOrder:RELEVANCE,start:10)&queryId=voyagerSocialDashComments.…` → `data.data.socialDashCommentsBySocialDetail{*elements,paging{start,count,total},metadata.paginationToken}`。
 - 样本文件：`get_post_page.json`（内嵌块）、`get_comments_page2.json`

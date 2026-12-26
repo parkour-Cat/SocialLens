@@ -1,0 +1,27 @@
+{
+  "platform": "xiaohongshu",
+  "data": {
+    "items": [
+      {
+        "platform": "xiaohongshu",
+        "id": "demo-ai",
+        "title": "用 AI 粗剪旅行视频，看看成片",
+        "publish_time": "2026-10-18T01:14:25+08:00",
+        "author": {
+          "id": "demo-creator",
+          "name": "示例作者"
+        }
+      },
+      {
+        "platform": "xiaohongshu",
+        "id": "demo-vlog",
+        "title": "旅行 Vlog 如何安排镜头顺序",
+        "publish_time": "2026-10-14T10:00:00+00:00",
+        "author": {
+          "id": "demo-creator",
+          "name": "示例作者"
+        }
+      }
+    ]
+  }
+}

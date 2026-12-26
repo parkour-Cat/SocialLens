@@ -17,7 +17,7 @@ from .api import router as api_router
 from .api.deps import fail
 from .app_state import AppState
 from .collect import CollectManager
-from .download import DownloadManager
+from .download import DownloadManager, resolve_proxy
 from .health import HealthManager
 from .config import Settings, get_settings
 from .logging_setup import get_logger, setup_logging
@@ -27,6 +27,7 @@ from .platforms.registry import build_registry
 from .storage.db import Database
 from .storage.raw import RawStore
 from .storage.retention import RetentionManager
+from .storage.traces import TraceStore
 from .tasks.manager import TaskManager
 from .ws.hub import ExtensionHub
 
@@ -42,11 +43,35 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     registry = build_registry()
     db = Database(settings.db_path)
     raw = RawStore(settings.raw_dir)
-    hub = ExtensionHub(token, settings.ws_heartbeat_s, settings.ws_auth_timeout_s, __version__, settings.allowed_origins)
-    tasks = TaskManager(hub, registry, db, settings.task_timeout_s, settings.pause_on_rate_limit_s)
+    traces = TraceStore(settings.traces_dir)
+    expected_actions = {
+        a.id: {
+            c.action
+            for c in a.capabilities.values()
+            if not c.internal and (c.strategy in ("call", "navigate") or c.fallback_strategy is not None)
+        }
+        for a in registry.all()
+    }
+    hub = ExtensionHub(
+        token,
+        settings.ws_heartbeat_s,
+        settings.ws_auth_timeout_s,
+        __version__,
+        settings.allowed_origins,
+        expected_actions=expected_actions,
+    )
+    tasks = TaskManager(
+        hub,
+        registry,
+        db,
+        settings.task_timeout_s,
+        settings.pause_on_rate_limit_s,
+        proxy=resolve_proxy(settings.download_proxy),
+        traces=traces,
+    )
     downloads = DownloadManager(settings.downloads_dir, registry, tasks, proxy=settings.download_proxy)
     collects = CollectManager(registry, tasks, db)
-    health_mgr = HealthManager(registry, tasks, hub, db, settings.health_interval_min)
+    health_mgr = HealthManager(registry, tasks, hub, db, settings.health_interval_min, traces=traces)
     retention = RetentionManager(settings, db)
 
     async def on_capture(msg: dict[str, Any]) -> None:
@@ -83,7 +108,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="SocialLens", version=__version__, lifespan=lifespan)
     app.add_middleware(LocalOnlyMiddleware, allowed_hosts=settings.allowed_host_names, trusted_origins=settings.allowed_origins)
-    app.state.sl = AppState(settings, token, registry, db, raw, hub, tasks, downloads, collects, health_mgr, retention)
+    app.state.sl = AppState(settings, token, registry, db, raw, hub, tasks, downloads, collects, health_mgr, retention, traces)
 
     @app.exception_handler(SocialLensError)
     async def _sl_error(_: Request, exc: SocialLensError):

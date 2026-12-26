@@ -102,3 +102,44 @@ def test_collect_rejects_non_list_actions(client):
     assert r.status_code == 400 and r.json()["error"]["code"] == "bad_request"
     r = client.post("/api/v1/nope/collect", json={"action": "search_posts", "params": {}})
     assert r.status_code == 404
+
+
+def test_collect_stop_at_cached_skips_pinned_and_stops_early(client, app):
+    raw = _fixture("bilibili", "search_posts")
+    parsed_ids = [i["id"] for i in bp.parse_search_posts(raw)["items"]]
+    assert len(parsed_ids) >= 5
+    # Mark index 0 (pinned old post) and indices 2..end (tail of already-seen posts) as cached.
+    pinned, new_id, old_tail = parsed_ids[0], parsed_ids[1], parsed_ids[2:]
+    app.state.sl.db.upsert_items("posts", "bilibili", [{"id": pid, "platform": "bilibili", "title": "old"} for pid in [pinned, *old_tail]])
+    with _open(client) as ws:
+        _auth(ws, actions={"bilibili": ["search_posts"]})
+        r = client.post(
+            "/api/v1/bilibili/collect",
+            json={"action": "search_posts", "params": {"keyword": "露营"}, "limit": 100, "max_pages": 5, "stop_at_cached": True},
+        )
+        task = r.json()["data"]
+        m1 = _next_dispatch(ws)
+        ws.send_json({"type": "task.result", "id": m1["id"], "ok": True, "payload": raw})
+        done = _wait_done(client, task["id"])
+    res = done["result"]
+    assert done["status"] == "done" and res["stopped_by"] == "cached" and res["pages"] == 1
+    assert res["skipped_cached"] >= 4
+    assert new_id in [i["id"] for i in res["items"]]
+    assert pinned not in [i["id"] for i in res["items"]]
+
+
+def test_collect_since_time_filters_and_stops_early(client):
+    raw = _fixture("bilibili", "search_posts")
+    with _open(client) as ws:
+        _auth(ws, actions={"bilibili": ["search_posts"]})
+        r = client.post(
+            "/api/v1/bilibili/collect",
+            json={"action": "search_posts", "params": {"keyword": "露营"}, "limit": 100, "max_pages": 5, "since_time": "2099-01-01"},
+        )
+        task = r.json()["data"]
+        m1 = _next_dispatch(ws)
+        ws.send_json({"type": "task.result", "id": m1["id"], "ok": True, "payload": raw})
+        done = _wait_done(client, task["id"])
+    res = done["result"]
+    assert done["status"] == "done" and res["stopped_by"] == "since_time" and res["pages"] == 1
+    assert res["count"] == 0 and res["skipped_older"] > 0

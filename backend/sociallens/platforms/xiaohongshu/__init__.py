@@ -27,6 +27,10 @@ class XiaohongshuAdapter(PlatformAdapter):
     domains = ("www.xiaohongshu.com", "edith.xiaohongshu.com")
     risk_level = "high"
     rate_limit = RateLimit(interval_s=4.0, jitter_s=2.0, page_loads=12)
+    action_rate_limits = {
+        "search_posts": RateLimit(interval_s=8.0, jitter_s=4.0, page_loads=6, window_s=600.0),
+        "search_users": RateLimit(interval_s=8.0, jitter_s=4.0, page_loads=6, window_s=600.0),
+    }
     capabilities = {
         "echo": Capability("echo", "call", "Round-trip through a logged-in 小红书 tab", 30000, internal=True),
         "search_posts": Capability("search_posts", "navigate", "Search notes by keyword (site's own search page)", 60000),

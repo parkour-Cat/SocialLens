@@ -1,0 +1,4 @@
+interface:
+  display_name: "SocialLens Comment Insights"
+  short_description: "Check viewer requests against a creator’s later posts"
+  default_prompt: "Use $comment-insights to check recurring requests, compare them with any later posts by the creator and suggest what to cover next, citing evidence and limits."

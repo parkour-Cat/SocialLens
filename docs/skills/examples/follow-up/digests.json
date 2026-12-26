@@ -1,0 +1,123 @@
+[
+  {
+    "platform": "bilibili",
+    "data": {
+      "post": {
+        "id": "BV1Demo01001",
+        "title": "剪映入门：从素材到成片",
+        "author": "示例作者",
+        "url": null,
+        "publish_time": "2026-11-10T06:00:00+00:00",
+        "metrics": {
+          "comments": 4
+        }
+      },
+      "stats": {
+        "fetched": 4,
+        "top_level": 4,
+        "top_level_with_text": 4,
+        "top_level_accounts": 4,
+        "top_level_without_author_ref": 0,
+        "replies": 0,
+        "without_text": 0,
+        "reported_total": 4,
+        "reported_total_source": "post",
+        "first": "2026-11-17T09:10:00+00:00",
+        "last": "2026-12-11T12:03:00+00:00",
+        "likes": {
+          "sum": 42,
+          "max": 36,
+          "median": 3.0,
+          "top20_share": 1.0
+        },
+        "busiest_days": [
+          {
+            "day": "2026-12-11",
+            "comments": 2
+          },
+          {
+            "day": "2026-11-17",
+            "comments": 1
+          }
+        ],
+        "repeat_authors": [],
+        "comment_time_offset": "+00:00"
+      },
+      "top_comments": [
+        {"ref": "T1", "likes": 36, "time": "2026-11-17 09:10", "author": "示例1", "text": "剪视频的素材都是从哪里找的？", "author_ref": "A1"},
+        {"ref": "T2", "likes": 4, "time": "2026-12-11 12:03", "author": "示例2", "text": "求推荐找素材的网站。", "author_ref": "A2"},
+        {"ref": "T3", "likes": 2, "time": "2026-12-11 12:00", "author": "示例3", "text": "新手去哪找素材呀？", "author_ref": "A3"},
+        {"ref": "T4", "likes": 0, "time": null, "author": "示例4", "text": "能发下课上那组原片跟练吗？", "author_ref": "A4"}
+      ],
+      "others": [],
+      "collect": {
+        "status": "done",
+        "complete": true,
+        "stopped_by": "no_more",
+        "pages": 1,
+        "total": 4,
+        "error": null
+      }
+    }
+  },
+  {
+    "platform": "bilibili",
+    "data": {
+      "post": {
+        "id": "BV1Demo01002",
+        "title": "镜头组接练习",
+        "author": "示例作者",
+        "url": null,
+        "publish_time": "2026-11-16T03:00:00+00:00",
+        "metrics": {
+          "comments": 3
+        }
+      },
+      "stats": {
+        "fetched": 3,
+        "top_level": 3,
+        "top_level_with_text": 3,
+        "top_level_accounts": 3,
+        "top_level_without_author_ref": 0,
+        "replies": 0,
+        "without_text": 0,
+        "reported_total": 3,
+        "reported_total_source": "post",
+        "first": "2026-11-22T15:00:00+00:00",
+        "last": "2026-12-12T03:40:00+00:00",
+        "likes": {
+          "sum": 16,
+          "max": 12,
+          "median": 3,
+          "top20_share": 1.0
+        },
+        "busiest_days": [
+          {
+            "day": "2026-12-12",
+            "comments": 2
+          },
+          {
+            "day": "2026-11-22",
+            "comments": 1
+          }
+        ],
+        "repeat_authors": [],
+        "comment_time_offset": "+00:00"
+      },
+      "top_comments": [
+        {"ref": "T1", "likes": 12, "time": "2026-11-22 15:00", "author": "示例1", "text": "镜头素材在哪儿能找到？", "author_ref": "A1"},
+        {"ref": "T2", "likes": 3, "time": "2026-12-12 02:09", "author": "示例2", "text": "看过素材网站那期，还是没找到这节课的原片，能分享跟练包吗？", "author_ref": "A2"},
+        {"ref": "T3", "likes": 1, "time": "2026-12-12 03:40", "author": "示例3", "text": "我照着新视频找到了能用的素材，谢谢！", "author_ref": "A3"}
+      ],
+      "others": [],
+      "collect": {
+        "status": "done",
+        "complete": true,
+        "stopped_by": "no_more",
+        "pages": 1,
+        "total": 3,
+        "error": null
+      }
+    }
+  }
+]

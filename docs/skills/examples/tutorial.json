@@ -1,0 +1,100 @@
+{
+  "platform": "bilibili",
+  "task_id": "demo-tutorial",
+  "data": {
+    "post": {
+      "id": "demo-tutorial",
+      "title": "剪辑课 · 从素材到成片",
+      "author": null,
+      "url": null,
+      "publish_time": null,
+      "metrics": {
+        "comments": 24
+      }
+    },
+    "stats": {
+      "fetched": 24,
+      "top_level": 24,
+      "replies": 0,
+      "without_text": 1,
+      "reported_total": 24,
+      "first": "2026-11-01T09:00:00+00:00",
+      "last": "2026-11-24T09:00:00+00:00",
+      "likes": {
+        "sum": 326,
+        "max": 91,
+        "median": 9.5,
+        "top20_share": 0.997
+      },
+      "busiest_days": [
+        {
+          "day": "2026-11-01",
+          "comments": 1
+        },
+        {
+          "day": "2026-11-02",
+          "comments": 1
+        },
+        {
+          "day": "2026-11-03",
+          "comments": 1
+        },
+        {
+          "day": "2026-11-04",
+          "comments": 1
+        },
+        {
+          "day": "2026-11-05",
+          "comments": 1
+        },
+        {
+          "day": "2026-11-06",
+          "comments": 1
+        },
+        {
+          "day": "2026-11-07",
+          "comments": 1
+        }
+      ],
+      "repeat_authors": [],
+      "top_level_with_text": 23,
+      "reported_total_source": "post"
+    },
+    "top_comments": [
+      {"ref": "T1", "likes": 91, "time": "2026-11-01 09:00", "author": "示例1", "text": "求出一期调色教程！"},
+      {"ref": "T2", "likes": 35, "time": "2026-11-02 09:00", "author": "示例2", "text": "这个转场真顺。"},
+      {"ref": "T3", "likes": 24, "time": "2026-11-03 09:00", "author": "示例3", "text": "上次的模板还在用，省了很多时间。"},
+      {"ref": "T4", "likes": 20, "time": "2026-11-04 09:00", "author": "示例4", "text": "我的 Mac 找不到导出字幕的入口。"},
+      {"ref": "T5", "likes": 19, "time": "2026-11-05 09:00", "author": "示例5", "text": "节奏很舒服。"},
+      {"ref": "T6", "likes": 17, "time": "2026-11-06 09:00", "author": "示例6", "text": "录屏的字有点小。"},
+      {"ref": "T7", "likes": 15, "time": "2026-11-07 09:00", "author": "示例7", "text": "片头的音乐很熟悉。"},
+      {"ref": "T8", "likes": 14, "time": "2026-11-08 09:00", "author": "示例8", "text": "讲得清楚。"},
+      {"ref": "T9", "likes": 13, "time": "2026-11-09 09:00", "author": "示例9", "text": "预览和成片的颜色一致了。"},
+      {"ref": "T10", "likes": 12, "time": "2026-11-10 09:00", "author": "示例10", "text": "昨天还在剪毕业短片。"},
+      {"ref": "T11", "likes": 11, "time": "2026-11-11 09:00", "author": "示例11", "text": "这一版界面变好看了。"},
+      {"ref": "T12", "likes": 10, "time": "2026-11-12 09:00", "author": "示例12", "text": "终于知道怎么分轨了。"},
+      {"ref": "T13", "likes": 9, "time": "2026-11-13 09:00", "author": "示例13", "text": "背景音有点大。"},
+      {"ref": "T14", "likes": 8, "time": "2026-11-14 09:00", "author": "示例14", "text": "调速那一节解决了我的问题。"},
+      {"ref": "T15", "likes": 7, "time": "2026-11-15 09:00", "author": "示例15", "text": "可以分享下字体名吗？"},
+      {"ref": "T16", "likes": 6, "time": "2026-11-16 09:00", "author": "示例16", "text": "谢谢演示快捷键。"},
+      {"ref": "T17", "likes": 5, "time": "2026-11-17 09:00", "author": "示例17", "text": "片尾太好笑了。"},
+      {"ref": "T18", "likes": 4, "time": "2026-11-18 09:00", "author": "示例18", "text": "剪辑思路很受用。"},
+      {"ref": "T19", "likes": 3, "time": "2026-11-19 09:00", "author": "示例19", "text": "记下了。"},
+      {"ref": "T20", "likes": 2, "time": "2026-11-20 09:00", "author": "示例20", "text": "希望有时间戳。"}
+    ],
+    "others": [
+      {"ref": "O1", "likes": 1, "time": "2026-11-21 09:00", "author": "示例21", "text": "Mac 版在哪儿把字幕另存成 SRT？"},
+      {"ref": "O2", "likes": 0, "time": "2026-11-22 09:00", "author": "示例22", "text": "用苹果电脑，怎么把字幕单独导出来？"},
+      {"ref": "O3", "likes": 0, "time": "2026-11-23 09:00", "author": "示例23", "text": "我在 Mac 端看不到字幕导出按钮。"}
+    ],
+    "collect": {
+      "task_id": "demo-tutorial",
+      "status": "done",
+      "complete": true,
+      "stopped_by": "no_more",
+      "pages": 1,
+      "error": null,
+      "total": 24
+    }
+  }
+}

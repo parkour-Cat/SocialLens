@@ -1,0 +1,206 @@
+{
+  "data": {
+    "platform": "bilibili",
+    "action": "get_user_posts",
+    "at": "2026-12-13T08:30:00+00:00",
+    "kind": "posts",
+    "items": [
+      {
+        "platform": "bilibili",
+        "id": "BV1Voice0001",
+        "type": "video",
+        "author": {
+          "id": "sample-a",
+          "name": "跟练笔记"
+        },
+        "title": "手别动，先听杯子响",
+        "content": "桌面剪辑跟练。每期只改一个地方。",
+        "raw": {
+          "length": "01:40",
+          "aid": 9401
+        },
+        "publish_time": "2026-12-10T10:00:00+08:00",
+        "metrics_then": {
+          "views": 620
+        },
+        "metrics": {
+          "views": 3400
+        }
+      },
+      {
+        "platform": "bilibili",
+        "id": "BV1Voice0002",
+        "type": "video",
+        "author": {
+          "id": "sample-a",
+          "name": "跟练笔记"
+        },
+        "title": "灯别挪，先看杯子边",
+        "content": "桌面剪辑跟练。每期只改一个地方。",
+        "raw": {
+          "length": "01:40",
+          "aid": 9402
+        },
+        "publish_time": "2026-12-09T10:00:00+08:00",
+        "metrics_then": {
+          "views": 810
+        },
+        "metrics": {
+          "views": 2200
+        }
+      },
+      {
+        "platform": "bilibili",
+        "id": "BV1Voice0003",
+        "type": "video",
+        "author": {
+          "id": "sample-a",
+          "name": "跟练笔记"
+        },
+        "title": "水别倒，先看桌面的影子",
+        "content": "桌面剪辑跟练。每期只改一个地方。",
+        "raw": {
+          "length": "01:40",
+          "aid": 9403
+        },
+        "publish_time": "2026-12-08T10:00:00+08:00",
+        "metrics_then": {
+          "views": 920
+        },
+        "metrics": {
+          "views": 5000
+        }
+      },
+      {
+        "platform": "bilibili",
+        "id": "BV1Voice0004",
+        "type": "video",
+        "author": {
+          "id": "sample-a",
+          "name": "跟练笔记"
+        },
+        "title": "停在倒水的那一帧",
+        "content": "桌面剪辑跟练。每期只改一个地方。",
+        "raw": {
+          "length": "01:40",
+          "aid": 9404
+        },
+        "publish_time": "2026-12-07T10:00:00+08:00",
+        "metrics_then": {
+          "views": 1500
+        },
+        "metrics": {
+          "views": 1650
+        }
+      },
+      {
+        "platform": "bilibili",
+        "id": "BV1Voice0005",
+        "type": "video",
+        "author": {
+          "id": "sample-a",
+          "name": "跟练笔记改名了"
+        },
+        "title": "镜头别切，先看手往哪走",
+        "content": "桌面剪辑跟练。每期只改一个地方。",
+        "raw": {
+          "length": "01:40",
+          "aid": 9405
+        },
+        "publish_time": "2026-12-06T10:00:00+08:00",
+        "metrics_then": {
+          "views": 730
+        },
+        "metrics": {
+          "views": 910
+        }
+      },
+      {
+        "platform": "bilibili",
+        "id": "BV1Voice0006",
+        "type": "video",
+        "author": {
+          "id": "sample-a",
+          "name": "跟练笔记改名了"
+        },
+        "title": "音乐别加，先听倒水声",
+        "content": "桌面剪辑跟练。每期只改一个地方。",
+        "raw": {
+          "length": "01:40",
+          "aid": 9406
+        },
+        "publish_time": "2026-12-05T10:00:00+08:00",
+        "metrics_then": null,
+        "metrics": {
+          "views": 58000
+        }
+      },
+      {
+        "platform": "bilibili",
+        "id": "av9404",
+        "type": "video",
+        "author": {
+          "id": "sample-a",
+          "name": "跟练笔记改名了"
+        },
+        "title": "停在倒水的那一帧",
+        "content": "桌面剪辑跟练。每期只改一个地方。",
+        "raw": {
+          "length": "01:40",
+          "aid": 9404
+        },
+        "publish_time": "2026-12-07T10:00:00+08:00",
+        "metrics_then": {
+          "views": 1900
+        },
+        "metrics": {
+          "views": 1900
+        }
+      },
+      {
+        "platform": "bilibili",
+        "id": "BV1Voice0008",
+        "type": "video",
+        "author": {
+          "id": "sample-a",
+          "name": "跟练笔记改名了"
+        },
+        "title": "同一条素材的两种接法",
+        "content": "桌面剪辑跟练。每期只改一个地方。",
+        "raw": {
+          "length": "01:40",
+          "aid": 9408
+        },
+        "publish_time": "2026-08-01T10:00:00+08:00",
+        "metrics_then": {
+          "views": 6900
+        },
+        "metrics": {
+          "views": 7500
+        }
+      },
+      {
+        "platform": "bilibili",
+        "id": "BV1Voice0009",
+        "type": "video",
+        "author": {
+          "id": "sample-a",
+          "name": "跟练笔记改名了"
+        },
+        "title": "开箱，桌面补光灯",
+        "content": "桌面剪辑跟练。每期只改一个地方。",
+        "raw": {
+          "length": "01:40",
+          "aid": 9409
+        },
+        "publish_time": "2026-12-02T10:00:00+08:00",
+        "metrics_then": {
+          "views": 17000
+        },
+        "metrics": {
+          "views": 17000
+        }
+      }
+    ]
+  }
+}

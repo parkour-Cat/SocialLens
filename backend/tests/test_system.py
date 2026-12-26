@@ -44,3 +44,18 @@ def test_upload_requires_token(client, token, settings):
     )
     assert r.status_code == 200
     assert (settings.uploads_dir / "t1" / "000003.bin").read_bytes() == b"hello"
+
+
+def test_upload_rejects_path_traversal(client, token, settings):
+    bad_headers = [
+        {"X-Task-Id": "../escape", "X-SocialLens-Token": token},
+        {"X-Task-Id": "t1", "X-Filename": "../../evil.txt", "X-SocialLens-Token": token},
+        {"X-Task-Id": "t1", "X-Filename": "a/b", "X-SocialLens-Token": token},
+        {"X-Task-Id": "t1", "X-Filename": "..", "X-SocialLens-Token": token},
+    ]
+    for headers in bad_headers:
+        r = client.post("/api/v1/internal/upload", content=b"evil", headers=headers)
+        assert r.status_code == 400, headers
+    assert not (settings.data_dir / "escape").exists()
+    assert not (settings.data_dir / "evil.txt").exists()
+    assert not (settings.uploads_dir / "t1" / "a").exists()

@@ -14,8 +14,46 @@ import type { PageAction, PagePlatform } from "./types";
 
 const STATE = "__INITIAL_STATE__";
 
+type SearchItem = {
+  id?: string;
+  model_type?: string;
+  note_card?: { time?: number; corner_tag_info?: { type?: string; text?: string }[] };
+};
+
+// A capture can arrive just before the cards render. Only consult the page for missing
+// labels. Never associate by position: ads, recycled cards and prefetched pages can differ.
+async function withSearchDates(value: unknown): Promise<unknown> {
+  const capture = value as { body?: { data?: { items?: SearchItem[] } } } | null;
+  const items = capture?.body?.data?.items;
+  if (!Array.isArray(items)) return value;
+  const missing = new Set<string>();
+  for (const item of items) {
+    if (!item?.id || (item.model_type && item.model_type !== "note") || item.note_card?.time) continue;
+    const tags = item.note_card?.corner_tag_info;
+    if (Array.isArray(tags) && tags.some(t => t?.type === "publish_time" && typeof t.text === "string" && t.text.trim())) continue;
+    missing.add(item.id);
+  }
+  if (!missing.size) return value;
+
+  const labels: Record<string, string> = {};
+  for (const delay of [0, 400]) {
+    if (delay) await new Promise(r => setTimeout(r, delay));
+    for (const card of document.querySelectorAll("section.note-item")) {
+      const link = card.querySelector<HTMLAnchorElement>('a[href*="/search_result/"]');
+      const id = link?.pathname.match(/^\/search_result\/([a-f0-9]{24})\/?$/i)?.[1];
+      if (!id || !missing.has(id)) continue;
+      const text = card.querySelector(".name-time-wrapper .time")?.textContent?.trim();
+      if (!text || text.length > 32) continue;
+      labels[id] = text;
+      missing.delete(id);
+    }
+    if (!missing.size) break;
+  }
+  return Object.keys(labels).length ? { ...capture, _date_labels: labels } : value;
+}
+
 const searchPosts: PageAction = async (p, ctx) => {
-  if (p.more) return more(ctx, "/search/notes");
+  if (p.more) return withSearchDates(await more(ctx, "/search/notes"));
   const since = typeof p.since === "number" ? p.since : 0;
   // Race the capture against the page's own search store: when the site's request fails
   // (risk control answers without CORS headers, so the browser sees a network error) the
@@ -28,7 +66,7 @@ const searchPosts: PageAction = async (p, ctx) => {
       if (state === "error") throw new PageError("rate_limited", "小红书 search request failed in the page (state=error): likely risk control on search; wait and retry later");
     }
   })();
-  return Promise.race([capture, errored]);
+  return withSearchDates(await Promise.race([capture, errored]));
 };
 const searchUsers: PageAction = async (p, ctx) => {
   // The search page ignores `type=user` in the URL and always opens on 笔记; the user search

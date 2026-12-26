@@ -1,0 +1,77 @@
+{
+  "platform": "xiaohongshu",
+  "data": {
+    "items": [
+      {
+        "platform": "xiaohongshu",
+        "type": "image",
+        "title": "一杯水拍成三个分镜",
+        "id": "demo-note-1",
+        "author": {
+          "id": "account-1"
+        },
+        "publish_time": null,
+        "metrics": {
+          "likes": 15000,
+          "views": null
+        }
+      },
+      {
+        "platform": "xiaohongshu",
+        "type": "image",
+        "title": "零基础练剪辑，静音试一次",
+        "id": "demo-note-2",
+        "author": {
+          "id": "account-2"
+        },
+        "publish_time": null,
+        "metrics": {
+          "likes": 5300,
+          "views": null
+        }
+      },
+      {
+        "platform": "xiaohongshu",
+        "type": "image",
+        "title": "求跟练素材？自己拍三段就够了",
+        "id": "demo-note-3",
+        "author": {
+          "id": "account-3"
+        },
+        "publish_time": null,
+        "metrics": {
+          "likes": 3980,
+          "views": null
+        }
+      },
+      {
+        "platform": "xiaohongshu",
+        "type": "image",
+        "title": "三张图看懂镜头顺序",
+        "id": "demo-note-4",
+        "author": {
+          "id": "account-4"
+        },
+        "publish_time": null,
+        "metrics": {
+          "likes": 2800,
+          "views": null
+        }
+      },
+      {
+        "platform": "xiaohongshu",
+        "type": "image",
+        "title": "改变顺序，故事也变了",
+        "id": "demo-note-5",
+        "author": {
+          "id": "account-5"
+        },
+        "publish_time": null,
+        "metrics": {
+          "likes": 1400,
+          "views": null
+        }
+      }
+    ]
+  }
+}

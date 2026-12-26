@@ -26,6 +26,7 @@
 
 - 帖子 id 形如 `answer:123`、`article:123`、`question:123`，三种对象都映射成 SocialPost（`raw.kind` 区分），正文是去掉 HTML 标签的纯文本，图片取正文里的 `<img>`。
 - 用户 id 用 `url_token`。
+- 评论和回复的赞数优先取 `like_count`，包括 0。没有值时才取 `vote_count`，两者都缺失时保留为未知。
 
 ## 变更记录
 

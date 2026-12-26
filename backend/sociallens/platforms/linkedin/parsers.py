@@ -333,8 +333,16 @@ def _dash_comment(c: dict, store: _Store, post_id: str, parent_id: str | None) -
     vm = re.search(r"/in/([^/?#]+)|/company/([^/?#]+)", nav)
     counts = store.get((store.get(c.get("*socialDetail")) or {}).get("*totalSocialActivityCounts"))
     likes = _int(counts.get("numLikes"))
-    if likes is None and isinstance(counts.get("reactionTypeCounts"), list):
-        likes = sum(_int(x.get("count")) or 0 for x in counts["reactionTypeCounts"] if isinstance(x, dict))
+    reactions = counts.get("reactionTypeCounts")
+    if likes is None and isinstance(reactions, list) and reactions:
+        total = 0
+        for reaction in reactions:
+            count = _int(reaction.get("count")) if isinstance(reaction, dict) else None
+            if count is None:
+                break
+            total += count
+        else:
+            likes = total
     return SocialComment(
         id=m.group(1),
         platform=PLATFORM,

@@ -1,0 +1,81 @@
+{
+  "platform": "bilibili",
+  "task_id": "demo-accounts",
+  "data": {
+    "post": {
+      "id": "demo-accounts",
+      "title": "第一次剪完一条短片",
+      "author": null,
+      "url": null,
+      "publish_time": null,
+      "metrics": {
+        "comments": 25
+      }
+    },
+    "stats": {
+      "fetched": 25,
+      "top_level": 25,
+      "top_level_with_text": 25,
+      "top_level_accounts": 21,
+      "top_level_without_author_ref": 0,
+      "replies": 0,
+      "without_text": 0,
+      "reported_total": 25,
+      "reported_total_source": "post",
+      "first": null,
+      "last": null,
+      "likes": {
+        "sum": 325,
+        "max": 25,
+        "median": 13,
+        "top20_share": 0.954
+      },
+      "busiest_days": [],
+      "repeat_authors": [
+        {
+          "author": "示例甲",
+          "author_ref": "A1",
+          "comments": 5
+        }
+      ]
+    },
+    "top_comments": [
+      {"ref": "T1", "likes": 25, "time": null, "author": "示例甲", "text": "想看调色课，怎么调肤色？", "author_ref": "A1"},
+      {"ref": "T2", "likes": 24, "time": null, "author": "示例甲", "text": "能单讲调色曲线吗？", "author_ref": "A1"},
+      {"ref": "T3", "likes": 23, "time": null, "author": "示例甲", "text": "希望有调色技巧那一集", "author_ref": "A1"},
+      {"ref": "T4", "likes": 22, "time": null, "author": "示例甲", "text": "再求一期色彩调整教程", "author_ref": "A1"},
+      {"ref": "T5", "likes": 21, "time": null, "author": "示例乙", "text": "调色预设可以专门讲讲吗？", "author_ref": "A1"},
+      {"ref": "T6", "likes": 20, "time": null, "author": "示例丙", "text": "Mac怎么单独保存字幕？", "author_ref": "A2"},
+      {"ref": "T7", "likes": 19, "time": null, "author": "示例丙", "text": "我找不到字幕导出入口", "author_ref": "A3"},
+      {"ref": "T8", "likes": 18, "time": null, "author": "示例丙", "text": "想把字幕单独导出，按钮在哪？", "author_ref": "A4"},
+      {"ref": "T9", "likes": 17, "time": null, "author": "示例9", "text": "回放音量有点小", "author_ref": "A5"},
+      {"ref": "T10", "likes": 16, "time": null, "author": "示例10", "text": "分轨那段帮我省了好多时间", "author_ref": "A6"},
+      {"ref": "T11", "likes": 15, "time": null, "author": "示例11", "text": "有快捷键速查表吗", "author_ref": "A7"},
+      {"ref": "T12", "likes": 14, "time": null, "author": "示例12", "text": "很适合初学者", "author_ref": "A8"},
+      {"ref": "T13", "likes": 13, "time": null, "author": "示例13", "text": "节奏挺合适", "author_ref": "A9"},
+      {"ref": "T14", "likes": 12, "time": null, "author": "示例14", "text": "第一次把片子剪完了", "author_ref": "A10"},
+      {"ref": "T15", "likes": 11, "time": null, "author": "示例15", "text": "前面的转场真自然", "author_ref": "A11"},
+      {"ref": "T16", "likes": 10, "time": null, "author": "示例16", "text": "背景音乐叫什么", "author_ref": "A12"},
+      {"ref": "T17", "likes": 9, "time": null, "author": "示例17", "text": "求字体名", "author_ref": "A13"},
+      {"ref": "T18", "likes": 8, "time": null, "author": "示例18", "text": "能给章节加时间戳吗？", "author_ref": "A14"},
+      {"ref": "T19", "likes": 7, "time": null, "author": "示例19", "text": "这个版本可以调播放速度了", "author_ref": "A15"},
+      {"ref": "T20", "likes": 6, "time": null, "author": "示例20", "text": "希望下次能放大一点菜单文字", "author_ref": "A16"}
+    ],
+    "others": [
+      {"ref": "O1", "likes": 5, "time": null, "author": "示例21", "text": "预览有点卡", "author_ref": "A17"},
+      {"ref": "O2", "likes": 4, "time": null, "author": "示例22", "text": "教程不长，很好跟", "author_ref": "A18"},
+      {"ref": "O3", "likes": 3, "time": null, "author": "示例23", "text": "对齐音轨这一段我反复看了好几遍", "author_ref": "A19"},
+      {"ref": "O4", "likes": 2, "time": null, "author": "示例24", "text": "有没有手机端？", "author_ref": "A20"},
+      {"ref": "O5", "likes": 1, "time": null, "author": "示例25", "text": "片头好看", "author_ref": "A21"}
+    ],
+    "collect": {
+      "task_id": "demo-accounts",
+      "status": "done",
+      "complete": true,
+      "stopped_by": "no_more",
+      "pages": 1,
+      "error": null,
+      "total": 25
+    }
+  }
+}

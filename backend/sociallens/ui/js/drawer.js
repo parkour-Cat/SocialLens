@@ -149,7 +149,7 @@ const postMetrics = (m = {}) => metricRow([["赞", m.likes], ["评论", m.commen
 function authorRow(it) {
   const a = it.author; if (!a) return "";
   const u = { ...a, platform: a.platform || it.platform };
-  return `<div class="author">${avatar(a, "aav")}<div class="ai"><div class="an">${esc(a.name || a.id)}</div><div class="as"><span class="mono">${esc(a.id || "")}</span>${a.metrics?.followers != null ? ` · <span>${fmtN(a.metrics.followers)} 粉丝</span>` : ""}${it.publish_time ? ` · <span>${esc(fmtT(it.publish_time))}</span>` : ""}</div></div>${a.id ? `<button class="btn sm" data-act="openUser" data-arg='${J([u])}'>TA 的主页</button>` : ""}</div>`;
+  return `<div class="author">${avatar(a, "aav")}<div class="ai"><div class="an">${esc(a.name || a.id)}</div><div class="as"><span class="mono">${esc(a.id || "")}</span>${a.metrics?.followers != null ? ` · <span>${fmtN(a.metrics.followers)} 粉丝</span>` : ""}${it.publish_time ? ` · <span>${esc(fmtT(it.publish_time, it.raw?.publish_time_precision))}</span>` : ""}</div></div>${a.id ? `<button class="btn sm" data-act="openUser" data-arg='${J([u])}'>TA 的主页</button>` : ""}</div>`;
 }
 const imgTag = (src, cls = "") => `<img class="${cls}" src="${esc(src)}" referrerpolicy="no-referrer" loading="lazy" onerror="this.classList.add('broken')" alt="">`;
 function linkCard(c) { if (!c) return ""; return `<a class="lcard" href="${esc(c.url || "#")}" target="_blank" rel="noreferrer">${c.image ? imgTag(c.image) : ""}<div><span class="faint">${esc(c.domain || (c.url || "").replace(/^https?:\/\//, "").split("/")[0])}</span>${c.title ? `<b>${esc(c.title)}</b>` : ""}${c.description || c.preview ? `<span class="mute clamp2">${esc(c.description || c.preview)}</span>` : ""}</div></a>`; }

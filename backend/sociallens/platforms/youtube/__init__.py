@@ -2,8 +2,15 @@
 
 from __future__ import annotations
 
+import json
+import re
+import subprocess
+import tempfile
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote
+
+import httpx
 
 from ...models.errors import ErrorCode, SocialLensError
 from ..base import Capability, PlatformAdapter, RateLimit
@@ -11,6 +18,41 @@ from ..bilibili.cursor import decode_cursor
 from . import parsers
 
 SITE = "https://www.youtube.com"
+_USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+
+def _extract_player_response(html_text: str) -> dict[str, Any] | None:
+    """Extract ytInitialPlayerResponse JSON object from YouTube watch page HTML."""
+    m = re.search(r"(?:var\s+)?ytInitialPlayerResponse\s*=\s*", html_text)
+    if not m:
+        return None
+    start = html_text.find("{", m.end())
+    if start == -1:
+        return None
+    try:
+        obj, _ = json.JSONDecoder().raw_decode(html_text, start)
+        return obj if isinstance(obj, dict) else None
+    except ValueError:
+        return None
+
+
+def _pick_caption_track(tracks: list[dict[str, Any]], lang: str | None = None) -> dict[str, Any] | None:
+    """Select the best caption track: matching lang if given, else manual before ASR."""
+    valid = [t for t in tracks if isinstance(t, dict) and t.get("baseUrl")]
+    if not valid:
+        return None
+    if lang:
+        want = lang.lower().strip()
+        exact = [t for t in valid if str(t.get("languageCode") or "").lower() == want]
+        if exact:
+            manual = [t for t in exact if t.get("kind") != "asr"]
+            return manual[0] if manual else exact[0]
+        prefix = [t for t in valid if str(t.get("languageCode") or "").lower().startswith(want.split("-")[0])]
+        if prefix:
+            manual = [t for t in prefix if t.get("kind") != "asr"]
+            return manual[0] if manual else prefix[0]
+    manual = [t for t in valid if t.get("kind") != "asr"]
+    return manual[0] if manual else valid[0]
 
 
 class YoutubeAdapter(PlatformAdapter):
@@ -33,6 +75,7 @@ class YoutubeAdapter(PlatformAdapter):
         "get_feed": Capability("get_feed", "navigate", "Home recommendations", 60000),
         "get_replies": Capability("get_replies", "navigate", "Replies under one comment via its replies continuation", 90000),
         "get_trending": Capability("get_trending", "navigate", "Trending videos (/feed/trending)", 60000),
+        "get_transcript": Capability("get_transcript", "backend", "Video transcript / subtitles (prefers manual over auto captions; params: lang)", 60000),
         "get_streams": Capability("get_streams", "navigate", "streamingData of a video (progressive mp4 urls) for download", 60000, internal=True),
     }
 
@@ -40,6 +83,8 @@ class YoutubeAdapter(PlatformAdapter):
         p = dict(params)
         if action not in self.capabilities or action == "echo":
             return p
+        if action == "get_transcript":
+            return {k: v for k, v in {"id": p.get("id") or p.get("post_id"), "lang": p.get("lang")}.items() if v is not None}
         cursor = decode_cursor(p.pop("cursor")) if p.get("cursor") else {}
         passthrough = {k: v for k, v in p.items() if k.startswith("_") or k == "allow_anonymous"}
         if cursor.get("tab"):
@@ -75,6 +120,84 @@ class YoutubeAdapter(PlatformAdapter):
     def parse(self, action: str, raw: Any) -> Any:
         fn = getattr(parsers, f"parse_{action}", None)
         return fn(raw) if fn else raw
+
+    async def fetch_backend(self, action: str, params: dict[str, Any], *, proxy: str | None = None) -> Any:
+        if action != "get_transcript":
+            return await super().fetch_backend(action, params, proxy=proxy)
+        vid = str(params.get("id") or params.get("post_id") or "").strip()
+        if not vid:
+            raise SocialLensError(ErrorCode.BAD_REQUEST, "missing param: id")
+        lang = str(params["lang"]).strip() if params.get("lang") else None
+        watch_url = f"{SITE}/watch?v={quote(vid)}"
+        try:
+            async with httpx.AsyncClient(follow_redirects=True, timeout=30.0, proxy=proxy, headers={"user-agent": _USER_AGENT, "accept-language": "zh-CN,zh;q=0.9,en;q=0.8"}) as client:
+                res = await client.get(watch_url)
+                if res.is_success:
+                    player = _extract_player_response(res.text) or {}
+                    tracks = ((player.get("captions") or {}).get("playerCaptionsTracklistRenderer") or {}).get("captionTracks") or []
+                    picked = _pick_caption_track(tracks, lang)
+                    if picked:
+                        base_url = str(picked["baseUrl"])
+                        fmt_url = base_url if "fmt=" in base_url else f"{base_url}{'&' if '?' in base_url else '?'}fmt=json3"
+                        sub_res = await client.get(fmt_url)
+                        fmt = "json3"
+                        if not sub_res.is_success or not sub_res.text.strip():
+                            sub_res = await client.get(base_url)
+                            fmt = "xml"
+                        if sub_res.is_success and sub_res.text.strip():
+                            available = [str(t.get("languageCode")) for t in tracks if isinstance(t, dict) and t.get("languageCode")]
+                            return {
+                                "post_id": vid,
+                                "format": fmt,
+                                "language": picked.get("languageCode") or lang,
+                                "source": "auto" if picked.get("kind") == "asr" else "manual",
+                                "available_languages": list(dict.fromkeys(available)),
+                                "payload": sub_res.text,
+                            }
+        except httpx.HTTPError:
+            pass  # fall through to optional yt-dlp fallback
+
+        from ...download import ytdlp_path
+
+        ytdlp = ytdlp_path()
+        if ytdlp:
+            lang_spec = f"{lang},en.*,zh.*" if lang else "en.*,zh.*,all"
+            with tempfile.TemporaryDirectory(prefix="sl_subs_") as td:
+                cmd = [
+                    ytdlp,
+                    "--skip-download",
+                    "--write-subs",
+                    "--write-auto-subs",
+                    "--sub-format",
+                    "json3/vtt",
+                    "--sub-langs",
+                    lang_spec,
+                    "-o",
+                    str(Path(td) / "%(id)s.%(ext)s"),
+                    watch_url,
+                ]
+                if proxy:
+                    cmd.extend(["--proxy", proxy])
+                try:
+                    subprocess.run(cmd, capture_output=True, text=True, timeout=50, check=False)
+                except (OSError, subprocess.SubprocessError):
+                    pass
+                files = sorted(Path(td).glob("*.json3")) or sorted(Path(td).glob("*.vtt"))
+                if files:
+                    chosen = files[0]
+                    parts = chosen.name.split(".")
+                    sub_lang = parts[-2] if len(parts) >= 3 else (lang or "unknown")
+                    fmt = "json3" if chosen.suffix == ".json3" else "vtt"
+                    return {
+                        "post_id": vid,
+                        "format": fmt,
+                        "language": sub_lang,
+                        "source": "auto",
+                        "available_languages": list(dict.fromkeys(f.name.split(".")[-2] for f in files if len(f.name.split(".")) >= 3)),
+                        "payload": chosen.read_text(encoding="utf-8", errors="replace"),
+                    }
+
+        raise SocialLensError(ErrorCode.NOT_FOUND, f"no subtitles available for YouTube video {vid}")
 
     async def download_sources(self, post: dict[str, Any], run: Any, params: dict[str, Any]) -> list[dict[str, Any]]:
         """yt-dlp (best quality, merged with ffmpeg). The watch page's own progressive urls are kept

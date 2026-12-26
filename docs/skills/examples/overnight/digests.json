@@ -1,0 +1,90 @@
+[
+  {
+    "platform": "xiaohongshu",
+    "data": {
+      "post": {
+        "id": "demo-vlog",
+        "title": "旅行 Vlog 如何安排镜头顺序",
+        "author": "示例作者",
+        "url": null,
+        "publish_time": "2026-10-14T10:00:00+00:00",
+        "metrics": {
+          "comments": 5
+        }
+      },
+      "stats": {
+        "fetched": 5,
+        "top_level": 3,
+        "top_level_with_text": 3,
+        "top_level_accounts": 3,
+        "top_level_without_author_ref": 0,
+        "replies": 2,
+        "without_text": 1,
+        "reported_total": 5,
+        "reported_total_source": "post",
+        "first": "2026-10-17T17:12:30+00:00",
+        "last": "2026-10-17T17:20:30+00:00",
+        "likes": {
+          "sum": 28,
+          "max": 18,
+          "median": 4,
+          "top20_share": 1.0
+        },
+        "busiest_days": [
+          {
+            "day": "2026-10-17",
+            "comments": 5
+          }
+        ],
+        "repeat_authors": [],
+        "comment_time_offset": "+00:00"
+      },
+      "top_comments": [
+        {
+          "ref": "T1",
+          "likes": 18,
+          "time": "2026-10-17 17:15",
+          "author": "示例4",
+          "text": "主页多了一条成片，去看看吧。",
+          "author_ref": "A2",
+          "reply_to": "1",
+          "parent_ref": "T2"
+        },
+        {
+          "ref": "T2",
+          "likes": 6,
+          "time": "2026-10-17 17:12",
+          "author": "示例1",
+          "text": "想看一期 AI 怎么帮忙粗剪，可以讲讲吗？",
+          "author_ref": "A1",
+          "replies": 2
+        },
+        {
+          "ref": "T3",
+          "likes": 4,
+          "time": "2026-10-17 17:14",
+          "author": "示例2",
+          "text": "能演示一次 AI 粗剪吗？",
+          "author_ref": "A4"
+        },
+        {
+          "ref": "T4",
+          "likes": 0,
+          "time": "2026-10-17 17:20",
+          "author": "示例3",
+          "text": "自动剪完能手动换镜头顺序吗？",
+          "author_ref": "A5"
+        }
+      ],
+      "others": [],
+      "collect": {
+        "status": "done",
+        "complete": true,
+        "stopped_by": "no_more",
+        "pages": 1,
+        "total": null,
+        "error": null
+      }
+    }
+  }
+]

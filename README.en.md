@@ -28,17 +28,45 @@ Once installed (see [Quick start](#quick-start)), just give Claude the link:
 What is the audience talking about under this video? https://youtu.be/VIDEO_ID
 ```
 
-A page URL, an app's share short link (youtu.be, b23.tv, xhslink.com, v.douyin.com, ...) or a bare id all work. Claude calls `comment_digest` to fetch up to 200 comments (paged for it, text, likes and time only) and writes an analysis. For a report with a fixed structure, use the MCP prompt: type `/mcp__sociallens__analyze_comments LINK` in Claude Code. The report covers:
+Use a post URL, a share link (youtu.be, b23.tv, xhslink.com, v.douyin.com) or a Bilibili BV ID. By default, `comment_digest` stops at 200 records including replies or 20 pages, whichever comes first. For a larger sample, try `limit=500, max_pages=40`. The digest includes statistics, text, likes, timestamps and display names. Your client may send these fields to your model provider.
 
-> - **Sample**: how many comments it read out of the total, over what period, and whether a few comments hold most of the likes
-> - **Overall reception**: roughly how positive, negative and neutral, and how sure it is
-> - **Main themes**: three to six, each with one or two verbatim quotes and their like counts
-> - **Audience questions**: what people ask the author or want to see next
-> - **Disagreements**: where opinions split, and what each side says
+The [comment-insights skill](skills/comment-insights/SKILL.md) checks whether a popular comment reflects a recurring request. It cites short quotes by position in the digest. Try this [synthetic sample](docs/skills/examples/tutorial.json) from the repository root without connecting to a social platform.
 
-It quotes real comments verbatim, never invents any, and leaves commenters' names out. Links from Bilibili, Xiaohongshu, Douyin, X, Reddit and the other platforms work the same way.
+```text
+$comment-insights Read docs/skills/examples/tutorial.json. What do viewers keep asking for? What should I cover next?
+$comment-insights Read the post list and digests in docs/skills/examples/series/. Which videos have questions about exporting subtitles? Do they all mention Mac and SRT?
+```
+
+Codex can discover the skill in this checkout. For Claude Code, copy `skills/comment-insights` into your project's `.claude/skills/` directory and use `/comment-insights`. For live posts, [connect the MCP server](#mcp). The existing Claude Code prompt `/mcp__sociallens__analyze_comments LINK` also works independently for one post.
+
+**Does the same request come up in other videos?** Supply several links or ask the skill to find related posts by the same creator. By default, it chooses up to three posts including the starting post, using the first page of the creator's work. It counts each post once and cites quotes, sample sizes and collection limits for each. Account references are local to each digest, so they cannot give a unique audience count across posts.
+
+**Has the creator covered this since?** Before suggesting a new topic, the skill checks the available post list and compares individual comment times with later releases. In the [follow-up example](docs/skills/examples/follow-up/), the creator has posted a guide to stock footage sites. A viewer still needs the exact clips used in the lesson.
+
+**What if there are very few comments?** A single concrete bug report can justify investigation. With fewer than 20 top-level comments containing text, or when one account, conversation or template dominates, the skill and prompt stick to concrete observations and skip sentiment percentages and topic rankings. Try the [thread example](docs/skills/examples/small-thread.json). The cutoff is a conservative reporting choice. A passing greeting does not strengthen the case for a topic.
+
+**Do five requests outweigh three?** In the [account example](docs/skills/examples/accounts.json), one account asks for color-grading tips five times. Three accounts with the same display name ask about exporting subtitles. The skill uses `author_ref` to distinguish accounts within a single digest. When the field is missing, it counts comments only. The report cites short quotes with likes and references, omits display names by default and limits conclusions to this sample.
 
 Beyond comments, the same tools let an AI search one topic across platforms, check what an account posted lately, follow how a few posts' numbers move, and export results to Excel for you.
+
+## Turn one source into two drafts
+
+Use [platform-drafts](skills/platform-drafts/SKILL.md) with your own text or a comment analysis. Its [14-platform guide](docs/skills/platform-research.md) separates published rules and recommendation signals from editorial ideas to test. Try the [sample brief](docs/skills/examples/platform-drafts/source.md) to see how the same evidence can become a Xiaohongshu carousel and a Bilibili video script.
+
+You can ask for drafts from a post link, BV ID or saved digest in one request. All versions reuse the same comment sample. The [photography example](docs/skills/examples/chair-study/) includes complete Xiaohongshu and Douyin video scripts.
+
+```text
+$platform-drafts Read docs/skills/examples/platform-drafts/source.md. Draft a Xiaohongshu carousel and a Bilibili script. Explain why this sample stopped at 80 records.
+$platform-drafts Use only docs/skills/examples/chair-study/comments.json. Pick a question for Xiaohongshu and Douyin videos. I plan to photograph an old chair with my phone from the same angle in side and front light. I have no results yet.
+```
+
+To keep your own voice, supply past drafts or ask the skill to check an account you identify. The [account example](docs/skills/platform-drafts.md#按自己的账号写) separates recurring writing choices from viewer questions and performance. If you supply only titles, the script is new copy.
+
+Ask for a peer study to see how similar posts approach the topic. The skill uses search to discover examples, then compares recent work by the same creator. Try the [offline samples](docs/skills/examples/peer-study/) or [connect MCP](#mcp) for live reads.
+
+After publishing, share what went live and anonymized counts to [review the change](docs/skills/platform-drafts.md#发布后复盘). Public counters alone cannot establish impressions or retention.
+
+For Claude Code, copy the entire `skills/platform-drafts` folder to `.claude/skills/` and use `/platform-drafts`. The local checker tests your length, tag and wording constraints. The drafts stay in the conversation unless you ask for local files. This skill cannot upload media, save to platform draft folders or publish.
 
 ## What it is for
 
@@ -46,7 +74,7 @@ Beyond comments, the same tools let an AI search one topic across platforms, che
 
 - Search a keyword, read a post's comments, look at an account's profile and posts, from the console or by asking an AI such as Claude over MCP.
 - Compare one topic across several platforms side by side.
-- Follow how a handful of posts or accounts change (every query snapshots the metrics).
+- Track a few posts or accounts. SocialLens saves the first nonempty set of metrics and subsequent changes it observes.
 - Gather material for topic research, competitor analysis or content planning, in the hundreds to a few thousand items.
 - Keep copies of videos and images you can already see.
 
@@ -88,7 +116,7 @@ A Chrome extension intercepts and executes each site's own requests inside your 
 | <img src="docs/assets/logos/linkedin.png" width="16" alt=""> LinkedIn | – | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – | unverified |
 | <img src="docs/assets/logos/toutiao.png" width="16" alt=""> Toutiao | ✓ | – | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
-A check means a real-browser run with recorded samples and parser tests. A dash means the website has no entry point for it, or the old endpoint is gone. Endpoint mappings, paging mechanics and known pitfalls for every platform are in [docs/platforms/](docs/platforms/).
+A check means a real-browser run with parser test suites (only scrubbed Bilibili recordings are currently committed in the repo; recorded-fixture tests for other platforms skip when absent locally, while CI runs synthetic parser contract tests for core platforms). A dash means the website has no entry point for it, or the old endpoint is gone. Endpoint mappings, paging mechanics and known pitfalls for every platform are in [docs/platforms/](docs/platforms/).
 
 Platform notes:
 
@@ -164,26 +192,28 @@ Every response is `{"success": true, "data": ...}` or `{"success": false, "error
 | GET | `/api/v1/platforms` | registered platforms and their capabilities |
 | GET | `/api/v1/resolve?q=` | which platform and object a link / id points to; share short links are expanded first |
 | GET | `/api/v1/{platform}/search?keyword=&type=post\|user&cursor=` | search |
-| GET | `/api/v1/queries?platform=&action=&q=&limit=` | query history (every list query records the ids it returned); `GET /api/v1/queries/{id}` returns those items with `metrics_then`; `GET /api/v1/items/{kind}/{platform}/{id}/history` is the item's metric snapshots (one per observed change) |
+| GET | `/api/v1/queries?platform=&action=&q=&limit=` | Query history. `GET /api/v1/queries/{id}` returns the current cached items for those IDs with `metrics_then`, the last snapshot at or before the query. `GET /api/v1/items/{kind}/{platform}/{id}/history` returns up to 200 snapshots, oldest first. |
 | GET | `/api/v1/known-issues?platform=` | known issues (open / unverified / site limit / by design) |
 | GET | `/api/v1/risk/events?platform=&limit=` | risk-control hits (captcha / rate limit) with the page loads, tasks and callers of the previous 10 / 60 minutes; recorded only, to learn each site's real thresholds |
 | GET | `/api/v1/health/platforms` | per-platform probe state (ok / broken / blocked / skipped, broken_since); `POST /api/v1/health/check` probes now; runs every 6 h by default (`SOCIALLENS_HEALTH_INTERVAL_MIN`, 0 disables) |
 | GET | `/api/v1/search?keyword=&platforms=a,b,c&type=post\|user` | search several platforms at once: parallel, each under its own rate limit, results grouped per platform with their own cursor and error |
 | GET | `/api/v1/{platform}/posts/{id}` | post detail |
 | GET | `/api/v1/{platform}/posts/{id}/comments?cursor=` | comments |
+| GET | `/api/v1/{platform}/posts/{id}/transcript?lang=&cid=` | video subtitles / transcript (YouTube fetches directly on the backend; Bilibili uses logged-in tab) |
 | GET | `/api/v1/{platform}/posts/{id}/comments/{comment_id}/replies?cursor=` | replies under one comment |
 | GET | `/api/v1/comments/digest?url=` | the same, from a post link (share short links included) |
-| GET | `/api/v1/{platform}/posts/{id}/comments/digest?limit=200` | collect up to limit comments and digest them: the post, stats (counts, period, how concentrated the likes are, busiest days, repeat authors), the 20 most liked and the rest |
+| GET | `/api/v1/{platform}/posts/{id}/comments/digest?limit=200` | Returns the post, stats, up to 20 text comments ranked by known likes and all remaining text, up to `limit` records (1–1000) or `max_pages` pages (1–100). Missing likes are `null` and counted in `stats.without_likes`. REST and MCP accept `include_post=false` to skip fetching post details. The platform and post ID remain in `resolved`. |
 | GET | `/api/v1/{platform}/users/{id}` | profile |
 | GET | `/api/v1/{platform}/users/{id}/posts?cursor=` | a user's posts |
 | GET | `/api/v1/{platform}/feed?cursor=` | recommendation feed / home timeline |
 | GET | `/api/v1/{platform}/trending` | trending (`kind=posts` or `kind=topics`) |
-| POST | `/api/v1/{platform}/collect` | collect: page in the background up to `limit` items, deduplicated |
+| POST | `/api/v1/{platform}/collect` | collect: page in the background up to `limit` items, deduplicated (`stop_at_cached` / `since_time` incremental stop) |
+| POST | `/api/v1/{platform}/actions/{action}` | Run a platform-specific action (see `extra_actions` and params in `get_capabilities`) |
 | POST | `/api/v1/{platform}/posts/{id}/download` | download a post's media into `data/downloads/` |
 | GET | `/api/v1/tasks/{id}` | task state, result, progress |
 | GET | `/api/v1/tasks?platform=&status=&action=&full=` | task list; results leave out `items` and `raw` by default (their count is in `result.item_count`), `full=true` keeps them |
 | POST | `/api/v1/{platform}/resume` | clear a pause caused by risk control |
-| GET | `/api/v1/items?kind=&platform=` | browse the local cache |
+| GET | `/api/v1/items?kind=&platform=&q=&author=&since=&until=&min_likes=&order=` | search and browse the local cache (SQLite FTS5 + short-word fallback + filters; `kind=all` searches across types) |
 | GET | `/api/v1/storage` | disk usage per kind of data, and the retention policy |
 | POST | `/api/v1/export/xlsx` | `{"rows": [...], "name": "file name"}` to an .xlsx: strings (ids included) stay text, numbers stay numbers |
 | POST | `/api/v1/storage/prune` | prune old data: no body applies the retention policy; `{"older_than_days": {"items": 90}}` picks targets and days, 0 means everything |
@@ -222,9 +252,21 @@ If you installed with option 1 (uvx), use `uvx --from "git+https://github.com/pa
 }
 ```
 
-Tools: `status`, `list_platforms`, `get_capabilities`, `search` (pass comma-separated platform ids to search several at once), `get_post`, `get_comments`, `resolve` (what a link points at; share short links are expanded), `comment_digest` (takes a post link or platform + id, pages through a post's comments and compacts them into stats + most-liked + the rest, text and likes only, for a model to analyse audience reaction), `get_replies`, `get_user`, `get_user_posts`, `get_feed`, `get_trending`, `collect`, `download`, `list_downloads`, `get_task`, `resume`, `health`, `known_issues`, `query_history`, `get_query`, `item_history`. Backend errors (`not_logged_in`, `captcha_required`, `cursor_expired`, …) are passed through as tool errors.
+Tools: `status`, `list_platforms`, `get_capabilities`, `run_action`, `search` (pass comma-separated platform ids to search several at once), `search_cache` (local SQLite FTS5 cache search), `get_post`, `get_comments`, `get_transcript` (video subtitles / transcript), `resolve` (what a link points at; share short links are expanded), `comment_digest` (takes a post link or platform + id, pages through a post's comments and compacts them into stats, top comments and the remaining comments, including text, likes, timestamps and display names), `get_replies`, `get_user`, `get_user_posts`, `get_feed`, `get_trending`, `collect`, `download`, `list_downloads`, `get_task`, `resume`, `health`, `known_issues`, `query_history`, `get_query`, `item_history`. Backend errors (`not_logged_in`, `captcha_required`, `cursor_expired`, …) are passed through as tool errors with `hint`.
 
-Prompts: `analyze_comments` (argument: the post's link) has the model call `comment_digest` and write a comment analysis: the sample, overall reception, main themes with quotes, audience questions, disagreements, anything notable in the stats. In Claude Code it is `/mcp__sociallens__analyze_comments`.
+## CLI
+
+`sociallens` with no arguments starts the backend as before; subcommands provide a thin CLI (JSON by default, `-f md` for Markdown):
+
+```bash
+sociallens doctor --json                       # check backend, extension warnings, SQLite WAL/FTS5, token perms, ffmpeg/yt-dlp, proxy, skills
+sociallens search bilibili "camping" -f md     # search (supports comma-separated platforms)
+sociallens transcript youtube <video_id>       # fetch public subtitles without Chrome
+sociallens cache --q "camping" --min-likes 50  # search local SQLite cache
+sociallens skill link                          # symlink skills/ into ~/.agents/skills and ~/.claude/skills
+```
+
+Prompts: `analyze_comments` (argument: the post's link) has the model call `comment_digest` and analyse comments, limiting small samples to concrete observations. In Claude Code it is `/mcp__sociallens__analyze_comments`.
 
 ## Downloads and proxies
 
@@ -242,6 +284,7 @@ The backend prunes by its retention policy every 24 hours (`SOCIALLENS_PRUNE_INT
 | Platform probe log | 30 days | `SOCIALLENS_RETAIN_HEALTH_DAYS` |
 | Recorded captures `raw/` | 30 days | `SOCIALLENS_RETAIN_RAW_DAYS` |
 | Download chunks `uploads/` | 1 day | `SOCIALLENS_RETAIN_UPLOADS_DAYS` |
+| Redacted failure traces `traces/` | 14 days | `SOCIALLENS_RETAIN_TRACES_DAYS` |
 | Cached posts / users / comments, query history, metric snapshots, risk-control hits | forever | `SOCIALLENS_RETAIN_{ITEMS,QUERIES,SNAPSHOTS,RISK_EVENTS}_DAYS` |
 
 0 keeps forever. Downloaded media is never deleted automatically. `backend.log` rotates at 10 MB and keeps 3 old files (`SOCIALLENS_LOG_MAX_MB`, `SOCIALLENS_LOG_BACKUPS`).
@@ -257,9 +300,10 @@ The backend prunes by its retention policy every 24 hours (`SOCIALLENS_PRUNE_INT
 ## Development
 
 ```bash
+cd backend && uv run ruff check sociallens tests ../scripts/scrub_fixtures.py  # backend & script lint
 cd backend && uv run pytest                    # backend tests; a fake extension speaks the real WebSocket protocol
-cd extension && pnpm typecheck
-pnpm test                 # extension type check
+cd extension && pnpm typecheck                 # extension type check
+pnpm test                                      # extension unit tests
 
 # real-browser end to end (backend running, extension built; install Playwright's Chromium once)
 cd backend && uv run python -m playwright install chromium
@@ -291,7 +335,8 @@ The browser and the extension stay on the host; as long as the port is published
 ```
 backend/   FastAPI backend: api/ ws/ tasks/ collect/ download/ platforms/ mcp/ models/ storage/ ui/
 extension/ MV3 extension: background/ (WS client, tab routing) content/ (bridge) page/ (hooks and page actions) platforms/ popup/ work/
-docs/      per-platform endpoint notes, README images
+skills/    installable agent skills
+docs/      per-platform endpoint notes, skill examples, README images
 scripts/   end-to-end test and sampling scripts
 data/      runtime files: token, SQLite, recorded samples, downloads, logs (not committed)
 ```

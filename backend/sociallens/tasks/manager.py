@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 from collections import Counter, deque
 from datetime import datetime, timezone
+import math
 import random
 import time
 from typing import Any, Awaitable, Callable
@@ -67,9 +68,12 @@ class _PlatformQueue:
         self.queue: asyncio.Queue[Task] = asyncio.Queue()
         self.worker: asyncio.Task | None = None
         self.last_dispatch: float = 0.0
+        self.action_last_dispatch: dict[str, float] = {}
         self.paused_until: float = 0.0
+        self.pause_reason: ErrorCode | None = None
         self.running: Task | None = None
         self.page_loads: deque[float] = deque()  # monotonic times of recent fresh page loads
+        self.action_page_loads: dict[str, deque[float]] = {}
         self.budget_wait_until: float = 0.0
         # Evidence for the risk-event log (see record_risk): what this queue sent the site in the
         # last hour, which callers were active, and when it was last hit.
@@ -113,14 +117,23 @@ class _PlatformQueue:
         while self.page_loads and self.page_loads[0] < cutoff:
             self.page_loads.popleft()
 
+    def prune_action_page_loads(self, action: str, window_s: float) -> deque[float]:
+        dq = self.action_page_loads.setdefault(action, deque())
+        cutoff = time.monotonic() - window_s
+        while dq and dq[0] < cutoff:
+            dq.popleft()
+        return dq
+
     def status(self) -> dict[str, Any]:
         now = time.monotonic()
+        paused_for = round(self.paused_until - now, 1) if self.paused_until > now else 0
         return {
             "pending": self.queue.qsize(),
             "running": self.running.id if self.running else None,
             "page_loads_in_window": len(self.page_loads),
             "budget_wait_s": max(0.0, round(self.budget_wait_until - now, 1)),
-            "paused_for_s": round(self.paused_until - now, 1) if self.paused_until > now else 0,
+            "paused_for_s": paused_for,
+            "pause_reason": self.pause_reason.value if paused_for > 0 and self.pause_reason else None,
         }
 
 
@@ -132,12 +145,16 @@ class TaskManager:
         db: Database,
         default_timeout_s: float,
         pause_on_rate_limit_s: float,
+        proxy: str | None = None,
+        traces: Any = None,
     ):
         self.hub = hub
         self.registry = registry
         self.db = db
         self.default_timeout_s = default_timeout_s
         self.pause_on_rate_limit_s = pause_on_rate_limit_s
+        self.proxy = proxy
+        self.traces = traces
         self._queues: dict[str, _PlatformQueue] = {}
         self._unreached: list[dict[str, Any]] = []  # page-level timeouts whose tab never answered
         self._tasks: dict[str, Task] = {}
@@ -194,11 +211,26 @@ class TaskManager:
         log.warning("risk event recorded", **{k: v for k, v in ev.items() if k not in ("message", "actions_60m")})
         return ev
 
+    def _paused_error(self, platform: str, q: _PlatformQueue, now: float) -> SocialLensError:
+        remaining = max(1, math.ceil(q.paused_until - now))
+        code = q.pause_reason or ErrorCode.RATE_LIMITED
+        hint = (
+            f"handle the captcha or rate limit on {platform} in Chrome, "
+            f"then call POST /api/v1/{platform}/resume (or MCP `resume`), or wait ~{remaining}s"
+        )
+        return SocialLensError(
+            code,
+            f"{platform} queue is paused ({code.value}) for another {remaining}s",
+            details={"retry_after_s": remaining, "hint": hint},
+            hint=hint,
+        )
+
     def resume(self, platform: str) -> None:
         """Clear a rate-limit / captcha pause after the user dealt with it in the browser."""
         q = self._queues.get(platform)
         if q:
             q.paused_until = 0.0
+            q.pause_reason = None
 
     # ---- submission --------------------------------------------------------
 
@@ -215,12 +247,14 @@ class TaskManager:
         cap = adapter.capability(action) or GENERIC_ACTIONS.get(action)
         if cap is None:
             raise SocialLensError(ErrorCode.UNSUPPORTED, f"{platform} does not support {action}")
-        if not self.hub.online:
-            raise SocialLensError(ErrorCode.EXTENSION_OFFLINE, "extension is not connected")
-
         timeout_ms = int((timeout_s or cap.timeout_ms / 1000) * 1000)
         built = adapter.build_params(action, await adapter.prepare(action, params))
         strategy = built.pop("_strategy", None) or cap.strategy  # adapters may switch per call (cursor continuation)
+        if strategy != "backend" and not self.hub.online:
+            raise SocialLensError(ErrorCode.EXTENSION_OFFLINE, "extension is not connected")
+        q = self._queues.get(platform)
+        if q is not None and q.paused_until > (now := time.monotonic()):
+            raise self._paused_error(platform, q, now)
         task = Task(
             platform=platform,
             action=action,
@@ -250,7 +284,12 @@ class TaskManager:
                 raise SocialLensError(ErrorCode.TIMEOUT, f"task {task.id} was still queued after {wait_s}s and was cancelled: {self._queue_reason(platform)}")
             raise SocialLensError(ErrorCode.TIMEOUT, f"task {task.id} did not finish in {wait_s}s")
         if task.status == TaskStatus.FAILED and task.error:
-            raise SocialLensError(task.error.get("code", ErrorCode.INTERNAL), task.error.get("message", ""), task.error.get("details"))
+            raise SocialLensError(
+                task.error.get("code", ErrorCode.INTERNAL),
+                task.error.get("message", ""),
+                task.error.get("details"),
+                hint=task.error.get("hint"),
+            )
         return task
 
     def _queue_reason(self, platform: str) -> str:
@@ -316,14 +355,22 @@ class TaskManager:
     # ---- worker ------------------------------------------------------------
 
     async def _worker(self, platform: str, q: _PlatformQueue) -> None:
-        adapter = self.registry.get(platform)
-        rate = adapter.rate_limit if adapter else None
         while True:
             task = await q.queue.get()
+            adapter = self.registry.get(platform)
+            rate = adapter.rate_limit if adapter else None
             if task.status == TaskStatus.CANCELLED:
+                continue
+            if q.paused_until > (now := time.monotonic()):
+                self._finish(task, TaskStatus.FAILED, error=self._paused_error(platform, q, now).to_dict())
                 continue
             try:
                 await self._throttle(q, rate, task)
+                if task.status == TaskStatus.CANCELLED:
+                    continue
+                if q.paused_until > (now := time.monotonic()):
+                    self._finish(task, TaskStatus.FAILED, error=self._paused_error(platform, q, now).to_dict())
+                    continue
                 await self._execute(task, q)
             except asyncio.CancelledError:
                 raise
@@ -332,52 +379,130 @@ class TaskManager:
                 self._finish(task, TaskStatus.FAILED, error={"code": ErrorCode.INTERNAL, "message": repr(e)})
 
     @staticmethod
+    async def _sleep_or_cancel(wait: float, cancel_ev: asyncio.Event | None) -> bool:
+        if wait <= 0:
+            return bool(cancel_ev and cancel_ev.is_set())
+        if cancel_ev is None:
+            await asyncio.sleep(wait)
+            return False
+        try:
+            await asyncio.wait_for(cancel_ev.wait(), timeout=wait)
+            return True
+        except asyncio.TimeoutError:
+            return False
+
+    @staticmethod
     def _is_page_load(task: Task) -> bool:
         """A navigate task that opens a fresh document (cursor continuations run in the kept tab)."""
         return task.strategy == "navigate" and task.params.get("_tab") is None and bool(task.params.get("url"))
 
     async def _throttle(self, q: _PlatformQueue, rate, task: Task | None = None) -> None:
+        cancel_ev = self._done.get(task.id) if task is not None else None
+        adapter = self.registry.get(task.platform) if task is not None else None
+        action_rate = adapter.action_rate_limits.get(task.action) if (adapter is not None and task is not None) else None
+
+        wait_interval = 0.0
         now = time.monotonic()
-        if q.paused_until > now:
-            await asyncio.sleep(q.paused_until - now)
         if rate and rate.interval_s > 0:
-            wait = q.last_dispatch + rate.interval_s + random.uniform(0, rate.jitter_s) - time.monotonic()
-            if wait > 0:
-                await asyncio.sleep(wait)
-        if rate and task is not None and self._is_page_load(task) and rate.page_loads > 0:
-            q.prune_page_loads(rate.window_s)
-            if len(q.page_loads) >= rate.page_loads:
-                wait = q.page_loads[0] + rate.window_s - time.monotonic()
-                if wait > 0:
-                    q.budget_wait_until = time.monotonic() + wait
-                    log.warning("page-load budget reached, task waits", platform=task.platform, task_id=task.id, budget=rate.page_loads, window_s=rate.window_s, wait_s=round(wait, 1))
-                    await asyncio.sleep(wait)
+            wait_interval = max(wait_interval, q.last_dispatch + rate.interval_s + random.uniform(0, rate.jitter_s) - now)
+        if action_rate and task is not None and action_rate.interval_s > 0:
+            last_act = q.action_last_dispatch.get(task.action, 0.0)
+            wait_interval = max(wait_interval, last_act + action_rate.interval_s + random.uniform(0, action_rate.jitter_s) - now)
+        if wait_interval > 0:
+            cancelled = await self._sleep_or_cancel(wait_interval, cancel_ev)
+            if cancelled or (task is not None and task.status == TaskStatus.CANCELLED):
+                return
+        if task is not None and (task.status == TaskStatus.CANCELLED or q.paused_until > time.monotonic()):
+            return
+
+        if task is not None and self._is_page_load(task):
+            budget_wait = 0.0
+            if rate and rate.page_loads > 0:
+                q.prune_page_loads(rate.window_s)
+                if len(q.page_loads) >= rate.page_loads:
+                    budget_wait = max(budget_wait, q.page_loads[0] + rate.window_s - time.monotonic())
+            if action_rate and action_rate.page_loads > 0:
+                adq = q.prune_action_page_loads(task.action, action_rate.window_s)
+                if len(adq) >= action_rate.page_loads:
+                    budget_wait = max(budget_wait, adq[0] + action_rate.window_s - time.monotonic())
+            if budget_wait > 0:
+                q.budget_wait_until = time.monotonic() + budget_wait
+                log.warning(
+                    "page-load budget reached, task waits",
+                    platform=task.platform,
+                    action=task.action,
+                    task_id=task.id,
+                    wait_s=round(budget_wait, 1),
+                )
+                try:
+                    await self._sleep_or_cancel(budget_wait, cancel_ev)
+                finally:
                     q.budget_wait_until = 0.0
+                if task.status == TaskStatus.CANCELLED or q.paused_until > time.monotonic():
+                    return
+                if rate and rate.page_loads > 0:
                     q.prune_page_loads(rate.window_s)
-            q.page_loads.append(time.monotonic())
+                if action_rate and action_rate.page_loads > 0:
+                    q.prune_action_page_loads(task.action, action_rate.window_s)
+            if task.status == TaskStatus.CANCELLED or q.paused_until > time.monotonic():
+                return
+            ts = time.monotonic()
+            if rate and rate.page_loads > 0:
+                q.page_loads.append(ts)
+            if action_rate and action_rate.page_loads > 0:
+                q.action_page_loads.setdefault(task.action, deque()).append(ts)
 
     async def _execute(self, task: Task, q: _PlatformQueue) -> None:
         adapter = self.registry.get(task.platform)
         task.status = TaskStatus.RUNNING
         task.touch()
         q.running = task
-        q.last_dispatch = time.monotonic()
+        now_m = time.monotonic()
+        q.last_dispatch = now_m
+        q.action_last_dispatch[task.action] = now_m
         q.note_dispatch(task.action, self._is_page_load(task))
         self.db.save_task(task)
-        log.info("task dispatched", task_id=task.id, platform=task.platform, action=task.action)
+        log.info("task dispatched", task_id=task.id, platform=task.platform, action=task.action, strategy=task.strategy)
         started = time.monotonic()
         try:
-            raw = await self.hub.dispatch(
-                {
-                    "id": task.id,
-                    "platform": task.platform,
-                    "action": task.action,
-                    "params": task.params,
-                    "strategy": task.strategy,
-                    "timeout_ms": task.timeout_ms,
-                },
-                timeout_s=task.timeout_ms / 1000,
-            )
+            cap = adapter.capability(task.action) if adapter else None
+            if task.strategy == "backend" and adapter is not None:
+                try:
+                    raw = await adapter.fetch_backend(task.action, task.params, proxy=self.proxy)
+                except SocialLensError as be:
+                    can_fallback = (
+                        be.code in (ErrorCode.NOT_LOGGED_IN, ErrorCode.RATE_LIMITED, ErrorCode.EXTENSION_ERROR)
+                        and cap is not None
+                        and cap.fallback_strategy is not None
+                        and self.hub.online
+                        and not task.params.get("_no_fallback")
+                    )
+                    if not can_fallback:
+                        raise
+                    log.warning("backend fetch failed, falling back to extension", task_id=task.id, platform=task.platform, action=task.action, code=be.raw_code, fallback=cap.fallback_strategy)
+                    raw = await self.hub.dispatch(
+                        {
+                            "id": task.id,
+                            "platform": task.platform,
+                            "action": task.action,
+                            "params": task.params,
+                            "strategy": cap.fallback_strategy,
+                            "timeout_ms": task.timeout_ms,
+                        },
+                        timeout_s=task.timeout_ms / 1000,
+                    )
+            else:
+                raw = await self.hub.dispatch(
+                    {
+                        "id": task.id,
+                        "platform": task.platform,
+                        "action": task.action,
+                        "params": task.params,
+                        "strategy": task.strategy,
+                        "timeout_ms": task.timeout_ms,
+                    },
+                    timeout_s=task.timeout_ms / 1000,
+                )
             try:
                 if adapter and task.parse:
                     pw = getattr(adapter, "parse_with_params", None)
@@ -385,20 +510,27 @@ class TaskManager:
                 else:
                     result = raw
             except Exception as e:  # noqa: BLE001
+                if self.traces is not None:
+                    try:
+                        self.traces.save(task.platform, task.action, "parse_error", task_id=task.id, error_code=ErrorCode.PARSE_ERROR.value, error_message=repr(e), raw=raw)
+                    except Exception as te:  # noqa: BLE001
+                        log.warning("trace write failed", task_id=task.id, error=repr(te))
                 raise SocialLensError(ErrorCode.PARSE_ERROR, f"parse failed: {e!r}", {"raw": raw})
             self._finish(task, TaskStatus.DONE, result=result)
-            if task.platform != "_system":
+            if task.platform != "_system" and task.strategy != "backend":
                 self._unreached.clear()  # a page answered: Chrome is fine
             log.info("task done", task_id=task.id, elapsed_ms=int((time.monotonic() - started) * 1000))
         except SocialLensError as e:
-            if e.code == ErrorCode.TIMEOUT and task.platform != "_system" and task.id not in self.hub.page_reached:
+            if e.code == ErrorCode.TIMEOUT and task.platform != "_system" and task.strategy != "backend" and task.id not in self.hub.page_reached:
                 self._unreached.append({"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "task_id": task.id, "platform": task.platform, "action": task.action})
                 del self._unreached[:-20]
                 if len(self._unreached) >= STUCK_MIN_TIMEOUTS:
                     log.warning("page tasks time out without their tab answering; Chrome may be stuck", count=len(self._unreached), platforms=sorted({u["platform"] for u in self._unreached}))
             if e.code in (ErrorCode.RATE_LIMITED, ErrorCode.CAPTCHA_REQUIRED):
                 self.record_risk(task, q, e)
-                q.paused_until = time.monotonic() + self.pause_on_rate_limit_s
+                if self.pause_on_rate_limit_s > 0:
+                    q.paused_until = time.monotonic() + self.pause_on_rate_limit_s
+                    q.pause_reason = e.code
                 log.warning("platform queue paused", platform=task.platform, reason=e.code, seconds=self.pause_on_rate_limit_s)
             self._finish(task, TaskStatus.FAILED, error=e.to_dict())
             log.warning("task failed", task_id=task.id, code=e.raw_code, message=e.message)

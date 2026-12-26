@@ -7,8 +7,15 @@ export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&a
 /** JSON for an HTML attribute (data-arg). */
 export const J = (v) => esc(JSON.stringify(v ?? null));
 export const fmtN = (n) => n == null ? "–" : ZH ? (n >= 1e8 ? (n / 1e8).toFixed(1) + "亿" : n >= 1e4 ? (n / 1e4).toFixed(1).replace(/\.0$/, "") + "万" : String(n)) : (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? (n / 1e3).toFixed(1) + "K" : String(n));
-// Times come from the backend in UTC ISO; show them in local time (unparseable platform times fall back to raw text).
-export const fmtT = (t) => { if (!t) return "–"; const d = new Date(String(t)); if (Number.isNaN(d.getTime())) return String(t).replace("T", " ").slice(5, 16); const p = (n) => String(n).padStart(2, "0"); return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`; };
+// Calendar dates must not acquire an invented time or shift days in the viewer's time zone.
+export function fmtT(t, precision) {
+  if (!t) return "–";
+  if (/^\d{4}-\d{2}-\d{2}$/.test(t)) return (precision === "estimated_day" ? "≈" : "") + t;
+  const d = new Date(String(t));
+  if (Number.isNaN(d.getTime())) return String(t).replace("T", " ").slice(5, 16);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
 export const fmtB = (b) => b == null ? "–" : b >= 1 << 30 ? (b / (1 << 30)).toFixed(2) + " GB" : b >= 1 << 20 ? (b / (1 << 20)).toFixed(1) + " MB" : b >= 1024 ? (b / 1024).toFixed(0) + " KB" : b + " B";
 export const fmtDur = (s) => { if (!s) return ""; s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; const p = (n) => String(n).padStart(2, "0"); return h ? `${h}:${p(m)}:${p(x)}` : `${m}:${p(x)}`; };
 

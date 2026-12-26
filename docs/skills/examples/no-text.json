@@ -1,0 +1,46 @@
+{
+  "platform": "bilibili",
+  "task_id": "demo-empty",
+  "data": {
+    "post": null,
+    "stats": {
+      "fetched": 1,
+      "top_level": 1,
+      "replies": 0,
+      "without_text": 1,
+      "reported_total": null,
+      "first": "2026-11-24T09:00:00+00:00",
+      "last": "2026-11-24T09:00:00+00:00",
+      "likes": {
+        "sum": 0,
+        "max": 0,
+        "median": 0,
+        "top20_share": null
+      },
+      "busiest_days": [
+        {
+          "day": "2026-11-24",
+          "comments": 1
+        }
+      ],
+      "repeat_authors": [],
+      "top_level_with_text": 0,
+      "reported_total_source": null
+    },
+    "top_comments": [],
+    "others": [],
+    "collect": {
+      "task_id": "demo-empty",
+      "status": "done",
+      "complete": true,
+      "stopped_by": "no_more",
+      "pages": 1,
+      "error": null,
+      "total": null
+    },
+    "post_error": {
+      "code": "not_found",
+      "message": "Post details unavailable"
+    }
+  }
+}

@@ -281,7 +281,7 @@ def _comment(c: dict, post_id: str, parent_id: str | None = None) -> SocialComme
         parent_id=parent_id,
         author=_user(a),
         content=_text(c.get("content")),
-        likes=_int(c.get("like_count") or c.get("vote_count")),
+        likes=_int(c["like_count"] if c.get("like_count") not in (None, "") else c.get("vote_count")),
         publish_time=_ts(c.get("created_time")),
         raw={"reply_count": _int(c.get("child_comment_count")), "is_author": c.get("is_author"), "hot": c.get("hot")},
     )
@@ -303,7 +303,8 @@ def parse_get_comments(raw: Any) -> dict:
                 if isinstance(cc, dict) and (y := _comment(cc, post_id, parent_id=str(c["id"]))):
                     items.append(y)
     out = _list_result(items, not (b.get("paging") or {}).get("is_end", True), _tab(raw))
-    out["total"] = _int(b.get("total") or (b.get("paging") or {}).get("totals"))
+    total = _int(b.get("total"))
+    out["total"] = total if total is not None else _int((b.get("paging") or {}).get("totals"))
     return out
 
 

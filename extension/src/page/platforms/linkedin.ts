@@ -105,10 +105,10 @@ const getComments: PageAction = async (p, ctx) => {
 };
 
 type LiComment = { entityUrn?: string; commentary?: { text?: string }; $type?: string };
-function commentSnippet(id: string): string | null {
+function commentSnippet(id: string, captures: string[]): string | null {
   const texts: string[] = [];
   for (const el of Array.from(document.querySelectorAll("code"))) texts.push(el.textContent ?? "");
-  for (const c of ctxCaptures) texts.push(c);
+  for (const c of captures) texts.push(c);
   for (const t of texts) {
     if (!t.includes(`urn:li:fsd_comment:(${id},`)) continue;
     try {
@@ -122,19 +122,18 @@ function commentSnippet(id: string): string | null {
   }
   return null;
 }
-let ctxCaptures: string[] = [];
 // Replies: locate the comment by its text, click its "N 条回复" control (later pages: "查看之前的回复").
 const getReplies: PageAction = async (p, ctx) => {
   const id = String(p.comment_id ?? "");
   if (!id) throw new PageError("bad_request", "missing param: comment_id");
-  ctxCaptures = (ctx.captures(COMMENTS) as { body?: unknown }[]).map((c) => (typeof c.body === "string" ? c.body : JSON.stringify(c.body ?? "")));
+  const captures = (ctx.captures(COMMENTS) as { body?: unknown }[]).map((c) => (typeof c.body === "string" ? c.body : JSON.stringify(c.body ?? "")));
   const pattern = `fsd_comment%3A%28${id}%2C`; // the reply query names the parent comment in its variables
   if (!p.more) {
     // replies already shown under the comment come with the page block; only older ones need a click
     const block = await postBlock(String(p.post_id ?? ""), 3_000);
     if (block && block.includes(`urn:li:comment:(activity:${String(p.post_id ?? "")},${id}),urn:li:comment:`)) return { ssr: true, text: block, href: location.href, _comment_id: id };
   }
-  const snippet = commentSnippet(id);
+  const snippet = commentSnippet(id, captures);
   if (!snippet) throw new PageError("not_found", `comment ${id} is not among the comments loaded on this page`);
   let anchor: HTMLElement | null = null;
   for (let i = 0; i < 20 && !anchor; i++) {

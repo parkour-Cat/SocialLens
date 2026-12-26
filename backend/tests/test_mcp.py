@@ -10,6 +10,7 @@ import socket
 import sys
 import threading
 import time
+from functools import partial
 
 import httpx
 import pytest
@@ -18,7 +19,9 @@ from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 
 from sociallens.config import Settings
+from sociallens.digest import comment_digest
 from sociallens.main import create_app
+from sociallens.mcp.server import build_server
 
 EXPECTED_TOOLS = {
     "status",
@@ -34,12 +37,14 @@ EXPECTED_TOOLS = {
     "get_feed",
     "get_trending",
     "get_replies",
+    "get_transcript",
     "download",
     "collect",
     "list_downloads",
     "comment_digest",
     "resolve",
     "run_action",
+    "search_cache",
 }
 
 
@@ -108,9 +113,57 @@ async def test_tools_and_system_calls(backend_url):
             got = await session.get_prompt("analyze_comments", {"link": " https://b23.tv/BV1xx "})
             text = got.messages[0].content.text
             assert 'comment_digest(url="https://b23.tv/BV1xx", limit=200)' in text and "verbatim" in text
+            assert "stats.without_likes" in text and "stats.fetched" in text
+
+            expanded = await session.get_prompt("analyze_comments", {"link": "BV1xx", "limit": "500", "max_pages": "40"})
+            assert 'comment_digest(url="BV1xx", limit=500, max_pages=40)' in expanded.messages[0].content.text
 
             r = _payload(await session.call_tool("resolve", {"link": "https://www.bilibili.com/video/BV1rpWjevEip?p=1"}))
             assert r["data"]["platform"] == "bilibili" and r["data"]["id"] == "BV1rpWjevEip"
+
+
+@pytest.mark.parametrize(("source", "path", "query"), [
+    ({"url": "BV1rpWjevEip"}, "/api/v1/comments/digest", {"url": "BV1rpWjevEip"}),
+    ({"platform": "xiaohongshu", "post_id": "note", "xsec_token": "demo"},
+     "/api/v1/xiaohongshu/posts/note/comments/digest", {"xsec_token": "demo"}),
+])
+async def test_comment_digest_forwards_sampling_options(monkeypatch, source, path, query):
+    # Exercise MCP argument defaults and the actual HTTP query without an extension.
+    def echo(request):
+        return httpx.Response(200, json={"success": True, "path": request.url.path, "params": dict(request.url.params)})
+
+    monkeypatch.setattr(httpx, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(echo)))
+    server = build_server()
+    for options in [{}, {"include_post": False}, {"limit": 500, "max_pages": 40}]:
+        result = await server.call_tool("comment_digest", {**source, **options})
+        expected = {**query, "limit": "200", "include_post": "true"}
+        expected.update({k: str(v).lower() for k, v in options.items()})
+        assert _payload(result) == {"path": path, "params": expected}
+
+
+async def test_comment_digest_preserves_unknown_and_zero_likes(monkeypatch):
+    digest = comment_digest([{"content": "unknown"}, {"content": "zero", "likes": 0}])
+
+    def respond(request):
+        return httpx.Response(200, json={"success": True, "data": digest})
+
+    monkeypatch.setattr(httpx, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(respond)))
+    result = await build_server().call_tool("comment_digest", {"platform": "youtube", "post_id": "example"})
+    data = _payload(result)["data"]
+    assert data["stats"]["without_likes"] == 1 and data["stats"]["likes"]["top20_share"] is None
+    assert data["top_comments"][0]["likes"] == 0 and data["others"][0]["likes"] is None
+
+
+async def test_search_cache_forwards_query_params(monkeypatch):
+    def echo(request):
+        return httpx.Response(200, json={"success": True, "path": request.url.path, "params": dict(request.url.params)})
+
+    monkeypatch.setattr(httpx, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(echo)))
+    result = await build_server().call_tool("search_cache", {"q": "露营", "kind": "all", "platform": "bilibili", "min_likes": 10, "order": "likes"})
+    assert _payload(result) == {
+        "path": "/api/v1/items",
+        "params": {"q": "露营", "kind": "all", "platform": "bilibili", "min_likes": "10", "order": "likes", "limit": "50", "offset": "0"},
+    }
 
 
 async def test_data_tool_errors_without_extension(backend_url):
