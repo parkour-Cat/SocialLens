@@ -1,0 +1,67 @@
+{
+  "example": {
+    "name": "comment-insights",
+    "zh": {
+      "title": "分析作品评论",
+      "prompt": "请用 SocialLens 的 comment-insights 技能。先用 status 和 list_platforms 检查连接，暂不访问网站。问我要作品链接，再用 comment_digest 找出最多三个常见问题，附匿名原话、反例和样本范围。",
+      "demo": "哪种字幕导出问题值得优先解答？区分重复留言、跟帖和反例，给出引用编号。"
+    },
+    "en": {
+      "title": "Analyze comments",
+      "prompt": "Use the SocialLens comment-insights skill. Check status and list_platforms without visiting a site. Ask for a post link, then use comment_digest to identify up to three questions with anonymous quotes, counterexamples and sample limits.",
+      "demo": "Which subtitle export question should be answered first? Separate repeated comments, replies and counterexamples. Cite quote references."
+    }
+  },
+  "research": {
+    "name": "sociallens-topics",
+    "zh": {
+      "title": "从关键词找选题",
+      "prompt": "请用 sociallens-topics 技能。先用 SocialLens 的 status 和 list_platforms 检查连接。问我关键词和平台，确认后再用 research_topics 做小样本对比。给出值得验证的选题、原话编号、反例和样本限制，隐去昵称。",
+      "demo": "比较不同平台关于字幕导出的提问。选一个值得试拍的角度，列出反例和没采到的样本。"
+    },
+    "en": {
+      "title": "Research a topic",
+      "prompt": "Use the sociallens-topics skill. Check SocialLens status and list_platforms. Ask for a keyword and platforms. Wait for confirmation before using research_topics for a small sample. Suggest angles to test, with anonymous quote IDs, counterexamples and sampling limits.",
+      "demo": "Compare questions about subtitle export across platforms. Pick one angle to test and show contrary and missing evidence."
+    }
+  },
+  "tracking": {
+    "name": "sociallens-tracking",
+    "zh": {
+      "title": "复盘账号变化",
+      "prompt": "请用 sociallens-tracking 技能。问我想看哪个账号和最近几次检查，只用 SocialLens 的 tracked_accounts 查看本地记录。区分首次看到的作品、可比较的指标变化和检查失败。不要新增追踪、刷新或访问网站。",
+      "demo": "最近几次检查能确定哪些变化？分清旧作品首次出现、指标缺失和失败检查。"
+    },
+    "en": {
+      "title": "Review account changes",
+      "prompt": "Use the sociallens-tracking skill. Ask which account and how many recent checks. Only use SocialLens tracked_accounts for local records. Distinguish newly observed posts, comparable changes and failed checks. Do not add tracking, refresh or visit sites.",
+      "demo": "What changed between these checks? Distinguish older posts seen for the first time, missing metrics and failed checks."
+    }
+  },
+  "library": {
+    "name": "sociallens-library",
+    "zh": {
+      "title": "核对收藏资料",
+      "prompt": "请用 sociallens-library 技能。先问我想核实什么，只用 SocialLens 的 search_library 和 get_library_item 查本地收藏。引用原文和资料编号，区分原始资料、我的批注和证据缺口。不要访问网站。",
+      "demo": "我的收藏能证明手机端可以导出 SRT 吗？区分原文和批注，指出有几份独立来源。"
+    },
+    "en": {
+      "title": "Check saved sources",
+      "prompt": "Use the sociallens-library skill. Ask what I want to verify. Only use SocialLens search_library and get_library_item to check local saves. Cite excerpts and item IDs, and separate source text, personal notes and gaps. Do not visit websites.",
+      "demo": "Do my saves show that mobile SRT export works? Separate original text from notes and count independent sources."
+    }
+  },
+  "draft": {
+    "name": "platform-drafts",
+    "zh": {
+      "title": "写多平台草稿",
+      "prompt": "请用 SocialLens 的 platform-drafts 技能。先问我素材、发布平台和语气，只基于我提供的内容写适合各平台的草稿。分开标出待核实说法，不编造个人经历，不访问网站，不发布。",
+      "demo": "根据作者笔记，分别写一条小红书短帖和一段 B 站视频开场。保留实测条件，列出待核实的说法。"
+    },
+    "en": {
+      "title": "Draft for platforms",
+      "prompt": "Use the SocialLens platform-drafts skill. Ask for material, target platforms and tone. Draft from the supplied material only. Flag unverified claims separately. Do not invent personal experience, visit sites or publish.",
+      "demo": "From the author notes, write a short Xiaohongshu post and a Bilibili video opening. Keep the test conditions and flag unverified claims."
+    }
+  }
+}

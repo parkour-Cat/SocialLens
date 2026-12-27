@@ -1,0 +1,4 @@
+interface:
+  display_name: "SocialLens 选题研究"
+  short_description: "从关键词比较不同平台的真实提问，核对反例与每篇作品的证据"
+  default_prompt: "用 $sociallens-topics 研究我给出的关键词，比较各平台的提问和反例，说明哪些方向值得小范围验证。"

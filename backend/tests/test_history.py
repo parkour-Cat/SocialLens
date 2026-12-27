@@ -2,8 +2,96 @@
 
 from __future__ import annotations
 
+import datetime as dt
+import sqlite3
+
 from sociallens.known_issues import KNOWN_ISSUES
+from sociallens.storage.db import Database
 from sociallens.tasks.manager import diagnose
+
+
+def test_query_and_metric_changes_on_one_clock_tick_survive_reopen(tmp_path, monkeypatch):
+    class FrozenClock(dt.datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 1, tzinfo=tz)
+
+    monkeypatch.setattr(dt, "datetime", FrozenClock)
+    path = tmp_path / "history.sqlite"
+    first = {"id": "v1", "metrics": {"likes": 1}}
+    db = Database(path)
+    try:
+        db.upsert_items("posts", "x", [first])
+        query = db.save_query("x", "search_posts", {}, "posts", [first])
+    finally:
+        db.close()
+    db = Database(path)
+    try:
+        db.upsert_items("posts", "x", [dict(first, metrics={"likes": n}) for n in (20, 20, 99)])
+        item = db.get_query(query)["items"][0]
+        assert item["metrics_then"] == {"likes": 1}
+        assert item["metrics"] == {"likes": 99}
+        history = db.item_history("posts", "x", "v1")
+        assert [s["metrics"]["likes"] for s in history] == [1, 20, 99]
+        assert history[0]["at"] < history[1]["at"] < history[2]["at"]
+    finally:
+        db.close()
+
+
+def test_query_binds_metrics_per_result_even_if_a_second_writer_refreshes_it(tmp_path):
+    path = tmp_path / "history.sqlite"
+    first, second = Database(path), Database(path)
+    try:
+        page = [{"id": "a", "metrics": {"likes": 1, "shares": None}},
+                {"id": "a", "metrics": {"likes": 2}}, {"id": "a"}]
+        first.upsert_items("posts", "x", page)
+        second.upsert_items("posts", "x", [{"id": "a", "metrics": {"likes": 99}}])
+        qid = first.save_query("x", "get_feed", {}, "posts", page, source="collect")
+        rows = second.get_query(qid)["items"]
+        assert [row["metrics_then"] for row in rows] == [{"likes": 1}, {"likes": 2}, None]
+        assert all(row["metrics"] == {"likes": 99} for row in rows)
+    finally:
+        first.close()
+        second.close()
+
+
+def test_legacy_database_preserves_history_and_marks_indistinguishable_snapshots(tmp_path):
+    path = tmp_path / "legacy.sqlite"
+    old = sqlite3.connect(path)
+    posts = [{"id": "a", "metrics": {"likes": 1}}, {"id": "b", "metrics": {"likes": 2}}]
+    try:
+        old.execute("""CREATE TABLE queries (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT, platform TEXT, action TEXT, key TEXT,
+            kind TEXT, source TEXT, first_page INTEGER, task_id TEXT, params TEXT, item_ids TEXT)""")
+        old.execute("CREATE TABLE item_snapshots (kind TEXT, platform TEXT, id TEXT, at TEXT, metrics TEXT)")
+        ts = "2026-11-01T10:00:00.000000+00:00"
+        old.execute(
+            "INSERT INTO queries VALUES(1, ?, 'x', 'get_feed', '', 'posts', 'api', 1, NULL, '{}', ?)",
+            (ts, '["a","b"]'),
+        )
+        old.executemany("INSERT INTO item_snapshots VALUES('posts','x',?,?,?)",
+                        [("a", ts, '{"likes":1}'), ("b", ts, '{"likes":2}'), ("a", ts, '{"likes":99}')])
+        old.commit()
+    finally:
+        old.close()
+    db = Database(path)
+    try:
+        db.upsert_items("posts", "x", posts)
+        assert [r["metrics_then"] for r in db.get_query(1)["items"]] == [None, {"likes": 2}]
+        assert db.save_query("x", "get_feed", {}, "posts", posts) == 2
+    finally:
+        db.close()
+
+
+def test_query_keeps_zero_and_unknown_comment_likes_separate(app):
+    db = app.state.sl.db
+    comments = [{"id": "a", "likes": 0}, {"id": "b", "likes": None}]
+    db.upsert_items("comments", "x", comments)
+    qid = db.save_query("x", "get_comments", {}, "comments", comments)
+    db.upsert_items("comments", "x", [dict(c, likes=42) for c in comments])
+    rows = db.get_query(qid)["items"]
+    assert [row["metrics_then"] for row in rows] == [{"likes": 0}, None]
+    assert [row["likes"] for row in rows] == [42, 42]
 
 
 def test_snapshots_only_on_change(app):

@@ -1,0 +1,17 @@
+{
+  "audience": "只导出了带字幕的视频、想拿到独立字幕文件的新手",
+  "voice": "短句，像给同事留言，避免夸张承诺。",
+  "author_confirmed": [
+    "这次我只在 Windows 桌面版试过。",
+    "我勾选字幕，格式选 SRT，然后导出，目录里多了一个 .srt 文件。"
+  ],
+  "unverified": [
+    "手机版和 Mac 的操作是不是一样？",
+    "有人说一分钟就能做完，我没有计时。"
+  ],
+  "viewer_question": "为什么我导出后只有视频？",
+  "targets": [
+    "xiaohongshu",
+    "bilibili"
+  ]
+}

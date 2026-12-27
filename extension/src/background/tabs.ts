@@ -56,7 +56,10 @@ let tabStateTimer: ReturnType<typeof setTimeout> | null = null;
 export async function broadcastTabStates(force = false): Promise<void> {
   for (const def of platforms) {
     const tabs = await tabsForPlatform(def);
-    const state = { platform: def.id, logged_in: await isLoggedIn(def), tab_ids: tabs.map((t) => t.id!).sort() };
+    const state = {
+      platform: def.id, logged_in: await isLoggedIn(def), login_required: def.loginRequired !== false,
+      tab_ids: tabs.map((t) => t.id!).sort(),
+    };
     const key = JSON.stringify(state);
     if (force || lastTabState.get(def.id) !== key) {
       lastTabState.set(def.id, key);

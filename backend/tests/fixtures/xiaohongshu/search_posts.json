@@ -1,0 +1,30 @@
+{
+  "url": "https://example.invalid/search",
+  "_tab": 2,
+  "body": {
+    "data": {
+      "has_more": true,
+      "items": [
+        {
+          "id": "123456789012345678901234",
+          "xsec_token": "fixture-placeholder",
+          "note_card": {
+            "type": "normal",
+            "display_title": "示例笔记",
+            "user": {
+              "user_id": "account-a",
+              "nickname": "测试作者"
+            },
+            "cover": {
+              "url_default": "https://example.invalid/demo.jpg"
+            },
+            "interact_info": {
+              "liked_count": "5",
+              "comment_count": "10"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

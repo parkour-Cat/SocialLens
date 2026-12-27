@@ -1,0 +1,4 @@
+interface:
+  display_name: "SocialLens 账号变化复盘"
+  short_description: "根据已有追踪记录，分清首次看到的作品、指标变化和缺失数据"
+  default_prompt: "用 $sociallens-tracking 回顾我指定账号最近的本地记录，列出可确认的变化和观察盲区。"

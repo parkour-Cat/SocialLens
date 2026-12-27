@@ -1,0 +1,49 @@
+{
+  "items": [
+    {
+      "id": 31,
+      "kind": "transcript",
+      "platform": "bilibili",
+      "post_id": "demo-b1",
+      "title": "录屏后怎么加字幕",
+      "content": "今天用 Windows 桌面版演示。勾选字幕，格式选 SRT，导出后会多一个文件。手机端还没有测试。",
+      "note": "下次检查手机版。",
+      "tags": [
+        "字幕"
+      ],
+      "start": 0,
+      "content_length": 50,
+      "next_start": null
+    },
+    {
+      "id": 32,
+      "kind": "report",
+      "platform": "bilibili",
+      "post_id": "demo-b1",
+      "title": "同一视频的要点整理",
+      "content": "视频里导出了 SRT。",
+      "note": "我印象中手机版也可以导出 SRT，待核实。",
+      "tags": [
+        "字幕"
+      ],
+      "start": 0,
+      "content_length": 11,
+      "next_start": null
+    },
+    {
+      "id": 39,
+      "kind": "comment",
+      "platform": "xiaohongshu",
+      "post_id": "demo-x2",
+      "title": "移动剪辑讨论",
+      "content": "我的手机版只看到保存视频，哪里可以另存 SRT？",
+      "note": "问的是哪个版本？",
+      "tags": [
+        "手机"
+      ],
+      "start": 0,
+      "content_length": 24,
+      "next_start": null
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 name: Release
 
-# Push a tag like v0.2.0 to publish a GitHub Release with the built extension (zip, load
+# Push a tag like v0.5.1 to publish a GitHub Release with the built extension (zip, load
 # unpacked) and the backend wheel / sdist. The tag must match the versions in
 # backend/sociallens/__init__.py, backend/pyproject.toml and extension/manifest.json.
 
@@ -23,8 +23,9 @@ jobs:
           init=$(sed -n 's/^__version__ = "\(.*\)"/\1/p' backend/sociallens/__init__.py)
           pyproj=$(sed -n 's/^version = "\(.*\)"/\1/p' backend/pyproject.toml)
           manifest=$(node -p 'require("./extension/manifest.json").version')
+          package=$(node -p 'require("./extension/package.json").version')
           echo "tag=$tag __init__=$init pyproject=$pyproj manifest=$manifest"
-          [ "$tag" = "$init" ] && [ "$tag" = "$pyproj" ] && [ "$tag" = "$manifest" ]
+          [ "$tag" = "$init" ] && [ "$tag" = "$pyproj" ] && [ "$tag" = "$manifest" ] && [ "$tag" = "$package" ]
 
       - uses: astral-sh/setup-uv@v6
       - uses: pnpm/action-setup@v4
@@ -40,6 +41,8 @@ jobs:
         run: |
           (cd backend && uv sync --extra dev --frozen && uv run pytest -q)
           (cd extension && pnpm install --frozen-lockfile && pnpm typecheck && pnpm test)
+          node --test backend/tests/ui_history.test.mjs backend/tests/ui_research.test.mjs backend/tests/ui_setup.test.mjs
+          uv run --project backend --frozen --extra dev python scripts/platforms.py check
 
       - name: Build extension
         working-directory: extension
@@ -49,7 +52,26 @@ jobs:
 
       - name: Build backend
         working-directory: backend
-        run: uv build --out-dir ../dist-backend
+        run: |
+          export SOCIALLENS_EXTENSION_ZIP="$GITHUB_WORKSPACE/sociallens-extension-${GITHUB_REF_NAME}.zip"
+          uv build --out-dir ../dist-backend
+          python - <<'PY'
+          import os, pathlib, zipfile
+          archive = pathlib.Path(os.environ["SOCIALLENS_EXTENSION_ZIP"])
+          with zipfile.ZipFile(next(pathlib.Path("../dist-backend").glob("*.whl"))) as wheel:
+              assert wheel.read("sociallens/ui/" + archive.name) == archive.read_bytes()
+              wheel.getinfo("sociallens/_skills/catalog.json")
+          PY
+
+      - name: Prepare the local bundle and verify the installed release
+        run: |
+          uv run --project backend --frozen python scripts/package_extension.py --dist dist-backend --extension "sociallens-extension-${GITHUB_REF_NAME}.zip"
+          uv venv "$RUNNER_TEMP/sl-installed" --python 3.12
+          uv pip install --python "$RUNNER_TEMP/sl-installed/bin/python" dist-backend/*.whl
+          uv run --project backend --frozen --extra dev python scripts/e2e_skills.py --python "$RUNNER_TEMP/sl-installed/bin/python"
+          uv run --project backend --frozen --extra dev playwright install --with-deps chromium
+          unzip -q "dist-backend/sociallens-local-${GITHUB_REF_NAME}.zip" -d "$RUNNER_TEMP/sl-local"
+          uv run --project backend --frozen --extra dev python scripts/e2e_onboarding.py --extension "$RUNNER_TEMP/sl-local/extension" --python "$RUNNER_TEMP/sl-installed/bin/python"
 
       - name: Publish release
         env:

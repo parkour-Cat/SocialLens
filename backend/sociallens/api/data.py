@@ -9,7 +9,7 @@ from pydantic import BaseModel
 from fastapi import APIRouter, Query, Request
 
 from ..collect import DEFAULT_MAX_PAGES, MAX_LIMIT, MAX_PAGES_CAP
-from ..digest import DIGEST_WAIT_S, comment_digest as build_comment_digest, digest_url
+from ..digest import DIGEST_WAIT_S, comment_digest as build_comment_digest, digest_url, mask_digest_authors
 from ..models.errors import ErrorCode, SocialLensError
 from .deps import ok, state
 from .resolve import resolve_link
@@ -154,6 +154,7 @@ async def comment_digest(
     xsec_token: str | None = None,
     include_post: bool = True,
     wait_s: float = DIGEST_WAIT_S,
+    hide_authors: bool = False,
 ):
     """Collect up to `limit` records (including replies) or `max_pages` pages, whichever comes first.
     A login, CAPTCHA, rate limit or timeout error fetching details stops the request before
@@ -164,6 +165,7 @@ async def comment_digest(
     and entries without text. The sum, max and median in stats.likes use known values
     only and are null when none are known. top20_share requires complete, nonnegative
     counts and a positive sum across all records.
+    hide_authors=true clears display names. URLs and free text are unchanged.
     Each entry has a digest-local ref, text, likes, time and display name. When available,
     author_ref groups entries by account within this digest and parent_ref links to a
     visible parent or thread root.
@@ -172,9 +174,11 @@ async def comment_digest(
     counts comments with unknown accounts. stats.reported_total prefers the post count
     and falls back to collect.total, with reported_total_source. With include_post=false
     or missing post details, resolved preserves the requested platform and post ID.
+    collect.pagination_exhausted only means no next page was supplied. Check count_comparison
+    against the reported totals. Neither field proves that every reply was visible.
     When present, stats.comment_time_offset is the shared UTC offset of the minute-level
     comment times. The post's publish_time has its own offset."""
-    return await _comment_digest(request, platform, post_id, limit, max_pages, mode, xsec_token, include_post, wait_s)
+    return await load_comment_digest(request, platform, post_id, limit, max_pages, mode, xsec_token, include_post, wait_s, hide_authors)
 
 
 @router.get("/comments/digest")
@@ -186,6 +190,7 @@ async def comment_digest_by_link(
     mode: int | None = None,
     include_post: bool = True,
     wait_s: float = DIGEST_WAIT_S,
+    hide_authors: bool = False,
 ):
     """The same digest for a pasted post link: full links, the apps' share short links (b23.tv,
     xhslink.com, v.douyin.com ...) or a bare BV id. Platform, post id and 小红书's xsec_token are
@@ -196,7 +201,7 @@ async def comment_digest_by_link(
     if r["kind"] != "post" or not r["platform"] or not r["id"]:
         source = {key: r[key] for key in ("platform", "kind", "id")}
         raise SocialLensError(ErrorCode.BAD_REQUEST, "not a post link", {"resolved": source})
-    out = await _comment_digest(request, r["platform"], r["id"], limit, max_pages, mode, r.get("xsec_token"), include_post, wait_s)
+    out = await load_comment_digest(request, r["platform"], r["id"], limit, max_pages, mode, r.get("xsec_token"), include_post, wait_s, hide_authors)
     resolved = {"platform": r["platform"], "id": r["id"]}
     for key in ("url", "short_link"):
         if r.get(key):
@@ -205,11 +210,15 @@ async def comment_digest_by_link(
     return out
 
 
-async def _comment_digest(request: Request, platform: str, post_id: str, limit: int, max_pages: int, mode: int | None, xsec_token: str | None, include_post: bool, wait_s: float) -> dict[str, Any]:
+async def load_comment_digest(
+    request: Request, platform: str, post_id: str, limit: int, max_pages: int, mode: int | None,
+    xsec_token: str | None, include_post: bool, wait_s: float, hide_authors: bool, *, search_post: dict | None = None,
+) -> dict[str, Any]:
     _adapter(request, platform)
     st = state(request)
-    post, post_error = None, None
-    if include_post:
+    # Topic research already has a post from search. Avoid another platform request.
+    post, post_error = search_post, None
+    if include_post and post is None:
         try:
             post = (await _run(request, platform, "get_post", {"id": post_id, "xsec_token": xsec_token}, kind="posts"))["data"]
         except SocialLensError as e:
@@ -220,7 +229,8 @@ async def _comment_digest(request: Request, platform: str, post_id: str, limit: 
     params: dict[str, Any] = {k: v for k, v in {"post_id": post_id, "mode": mode, "xsec_token": xsec_token}.items() if v is not None}
     if request.headers.get("x-sociallens-allow-anonymous") == "1":
         params["allow_anonymous"] = True
-    task = await st.collects.start(platform, "get_comments", params, limit, max_pages)
+    post_total = ((post or {}).get("metrics") or {}).get("comments")
+    task = await st.collects.start(platform, "get_comments", params, limit, max_pages, post_total=post_total)
     await st.collects.wait(task, wait_s)
     r = task.result or {}
     items = r.get("items") or []
@@ -228,13 +238,18 @@ async def _comment_digest(request: Request, platform: str, post_id: str, limit: 
         err = r["error"]
         raise SocialLensError(err.get("code", ErrorCode.INTERNAL), err.get("message", ""), err.get("details"))
     out = build_comment_digest(items, post, list_total=r.get("total"))
+    if hide_authors:
+        mask_digest_authors(out)
     # Saved digests still need a source when the caller already has the post or
     # its detail request failed. The link route adds a reference URL separately.
     if not (out["post"] or {}).get("id"):
         out["resolved"] = {"platform": platform, "id": post_id}
     out["collect"] = {
         "task_id": task.id, "status": task.status,
-        **{key: r.get(key) for key in ("limit", "max_pages", "pages", "total", "complete", "stopped_by", "error")},
+        **{key: r.get(key) for key in (
+            "limit", "max_pages", "pages", "total", "post_total", "pagination_exhausted",
+            "count_comparison", "complete", "stopped_by", "error",
+        )},
     }
     if post_error:
         out["post_error"] = post_error
@@ -337,7 +352,13 @@ class CollectBody(BaseModel):
 
 @router.post("/{platform}/collect")
 async def collect(request: Request, platform: str, body: CollectBody):
-    """Page through a list action in the background until limit / end of list / max_pages. Returns the task; poll GET /tasks/{id}."""
+    """Page through a list in the background. Poll GET /tasks/{id}.
+
+    pagination_exhausted means the last page had no cursor. An empty page with a cursor stops
+    as empty_page. count_comparison is unknown, below_reported, matches_reported, above_reported
+    or conflicting_totals. complete requires exhausted pagination, matching counts and no skipped
+    items. Even a match is not proof of access to all records on the site.
+    """
     _adapter(request, platform)
     st = state(request)
     params = dict(body.params)

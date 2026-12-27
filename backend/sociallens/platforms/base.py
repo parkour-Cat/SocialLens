@@ -44,6 +44,14 @@ STANDARD_ACTIONS: dict[str, str | None] = {
 }
 
 
+LIST_ACTIONS: dict[str, str | None] = {
+    key: STANDARD_ACTIONS[key] for key in (
+        "search_posts", "search_users", "get_comments", "get_replies", "get_user_posts", "get_feed"
+    )
+}
+LIST_ACTIONS["get_trending"] = "posts"
+
+
 @dataclass(frozen=True)
 class Capability:
     action: str

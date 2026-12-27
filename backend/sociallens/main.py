@@ -24,6 +24,7 @@ from .logging_setup import get_logger, setup_logging
 from .models.errors import ErrorCode, SocialLensError
 from .security import LocalOnlyMiddleware
 from .platforms.registry import build_registry
+from .research.tracking import Tracker
 from .storage.db import Database
 from .storage.raw import RawStore
 from .storage.retention import RetentionManager
@@ -73,6 +74,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     collects = CollectManager(registry, tasks, db)
     health_mgr = HealthManager(registry, tasks, hub, db, settings.health_interval_min, traces=traces)
     retention = RetentionManager(settings, db)
+    tracker = Tracker(db, tasks, hub)
 
     async def on_capture(msg: dict[str, Any]) -> None:
         platform = msg.get("platform") or "unknown"
@@ -87,6 +89,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         await tasks.start()
         await health_mgr.start()
         await retention.start()
+        tracker.start()
         log.info(
             "sociallens backend started",
             version=__version__,
@@ -101,6 +104,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         try:
             yield
         finally:
+            await tracker.stop()
             await retention.stop()
             await health_mgr.stop()
             await tasks.stop()
@@ -108,7 +112,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     app = FastAPI(title="SocialLens", version=__version__, lifespan=lifespan)
     app.add_middleware(LocalOnlyMiddleware, allowed_hosts=settings.allowed_host_names, trusted_origins=settings.allowed_origins)
-    app.state.sl = AppState(settings, token, registry, db, raw, hub, tasks, downloads, collects, health_mgr, retention, traces)
+    app.state.sl = AppState(settings, token, registry, db, raw, hub, tasks, downloads, collects, health_mgr, retention, tracker, traces)
 
     @app.exception_handler(SocialLensError)
     async def _sl_error(_: Request, exc: SocialLensError):

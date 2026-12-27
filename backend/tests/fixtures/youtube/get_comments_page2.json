@@ -1,0 +1,24 @@
+{
+  "url": "https://example.invalid/comments",
+  "_tab": 1,
+  "body": {
+    "onResponseReceivedEndpoints": [
+      {
+        "appendContinuationItemsAction": {
+          "continuationItems": [
+            {"commentRenderer": {"commentId": "demo-11", "contentText": {"simpleText": "示例评论 11"}, "authorText": {"simpleText": "示例观众 11"}, "voteCount": {"simpleText": "9"}}},
+            {"commentRenderer": {"commentId": "demo-12", "contentText": {"simpleText": "示例评论 12"}, "authorText": {"simpleText": "示例观众 12"}, "voteCount": {"simpleText": "8"}}},
+            {"commentRenderer": {"commentId": "demo-13", "contentText": {"simpleText": "示例评论 13"}, "authorText": {"simpleText": "示例观众 13"}, "voteCount": {"simpleText": "7"}}},
+            {"commentRenderer": {"commentId": "demo-14", "contentText": {"simpleText": "示例评论 14"}, "authorText": {"simpleText": "示例观众 14"}, "voteCount": {"simpleText": "6"}}},
+            {"commentRenderer": {"commentId": "demo-15", "contentText": {"simpleText": "示例评论 15"}, "authorText": {"simpleText": "示例观众 15"}, "voteCount": {"simpleText": "5"}}},
+            {"commentRenderer": {"commentId": "demo-16", "contentText": {"simpleText": "示例评论 16"}, "authorText": {"simpleText": "示例观众 16"}, "voteCount": {"simpleText": "4"}}},
+            {"commentRenderer": {"commentId": "demo-17", "contentText": {"simpleText": "示例评论 17"}, "authorText": {"simpleText": "示例观众 17"}, "voteCount": {"simpleText": "3"}}},
+            {"commentRenderer": {"commentId": "demo-18", "contentText": {"simpleText": "示例评论 18"}, "authorText": {"simpleText": "示例观众 18"}, "voteCount": {"simpleText": "2"}}},
+            {"commentRenderer": {"commentId": "demo-19", "contentText": {"simpleText": "示例评论 19"}, "authorText": {"simpleText": "示例观众 19"}, "voteCount": {"simpleText": "1"}}},
+            {"commentRenderer": {"commentId": "demo-20", "contentText": {"simpleText": "示例评论 20"}, "authorText": {"simpleText": "示例观众 20"}, "voteCount": {"simpleText": "0"}}}
+          ]
+        }
+      }
+    ]
+  }
+}

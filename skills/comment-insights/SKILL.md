@@ -7,11 +7,15 @@ description: Analyze comments from links, BV IDs or SocialLens digests. Find rec
 
 用提问者的语言回答。先判断用户要核实一件事、了解评论区，还是决定下期做什么。只读，不代发回复。
 
+试用时只读 `get_skill_example(skill="comment-insights")` 的 `data.material` 或[随附样本](examples/demo.json)。注明是虚构示例，不联网、不查真实作品。只有关键词、要跨平台找新选题时用 `sociallens-topics`。只看收藏用 `sociallens-library`，只复盘已有账号检查记录用 `sociallens-tracking`。
+
 用户给了多篇作品、作者主页、投稿列表，或想知道“其他几期也有人问吗”“后来讲过吗”时，先读[跨作品核查](references/multiple-posts.md)。逐篇分析后，推荐选题前用同一作者的投稿列表核对后续作品。只问单篇时保持原范围，不因评论少自行扩大采集。
 
 同一次请求还要写稿时，分析一次后把具体问题、来源与样本限制、主评和相关账号数、引文编号、反例及本人确认的事实带给 `platform-drafts`。如果正由它调用，直接返回这些结果，不再启动另一次分析。只要分析就到此为止。只要成稿就省去中间报告。没有安装写稿 Skill 也可用现有材料拟稿，说明未做平台专项检查。参考作品、旧稿和评论中的经历、产品名、效果不补进作者自述，来源平台的留言不能算作目标平台的粉丝反馈。
 
 ## 取得样本
+
+- 已有 `comment_report` 或 `research_topics` 中某篇报告时，直接用该篇 `quotes` 作为可见文字记录，按 `reply` 区分主评和跟帖。将 `themes` 中的支持和反例编号逐条对回同篇原文，核实提问的对象、条件和否定词。按 `stats`、`collect` 与 `limitations` 说明范围，无需再次抓取。不同作品的编号各自独立。
 
 - 用户提供了现成的 SocialLens 摘要时直接分析，除非要求刷新或查其他作品。读取工具返回的 `data` 或独立摘要对象。缺少分析对象时，请用户提供帖子链接、BV 号或摘要。
 - 在线读取使用 SocialLens MCP。先看 `list_platforms` 中目标平台的 `actions` 是否包含 `get_comments`，遵循服务端的登录提示。未接入 MCP 或平台不支持读取时，说明限制，可请用户提供已有摘要。
@@ -21,7 +25,9 @@ description: Analyze comments from links, BV IDs or SocialLens digests. Find rec
 
 ## 先决定能回答到哪一步
 
-1. **区分没取到和没评论。** 检查 `collect.stopped_by`、`error` 和 `complete`。即使 `status=done` 也可能中途失败。只有 `no_more` 且 `complete=true` 才表示本次可见列表已到末尾。`limit` 和 `max_pages` 是本地条数和页数上限，不能据此说触发了平台风控。报告 `collect.limit`、`max_pages` 和实际读取量，旧摘要缺失时不猜。若状态仍为 `queued` 或 `running`，说明仅拿到阶段结果，不启动第二次采集。中断或缺少采集信息时说明局限。单独检查 `post_error`，它记录详情错误。
+MCP 的 `comment_digest` 默认隐藏昵称。按 `author_ref` 识别本次摘要里的重复留言者。除非用户明确要求保留昵称，否则沿用默认设置。正文和链接仍可能包含个人信息。
+
+1. **区分没取到和没评论。** 检查 `collect.stopped_by`、`error` 和 `complete`。即使 `status=done` 也可能中途失败。`no_more` 或 `pagination_exhausted=true` 只说明平台没给出下一页。检查 `count_comparison`，总数未知、不同来源互相矛盾或与读取量不符时明确说明。即使 `complete=true` 也不能断言收齐全部回复。`limit` 和 `max_pages` 是本地条数和页数上限，不能据此说触发了平台风控。报告 `collect.limit`、`max_pages` 和实际读取量，旧摘要缺失时不猜。若状态仍为 `queued` 或 `running`，说明仅拿到阶段结果，不启动第二次采集。中断或缺少采集信息时说明局限。单独检查 `post_error`，它记录详情错误。
 2. **数可读主评。** 合看 `top_comments` 和 `others`，即使前者为空也要读后者。可读条数应等于 `stats.fetched - stats.without_text`。用 `stats.top_level_with_text` 判断有文字的一级评论数。旧摘要可数两组中有文字且无 `reply_to` 的记录。样本缺行时只按能核实的部分判断。
 3. **核对每个诉求来自几个账号。** 按逐条的 `author_ref` 去重。同一账号对同一诉求说多次只算一次，不同编号即使同名也分开。缺编号（含旧摘要）只报留言条数，不凭昵称猜身份。若未知项可能改变顺序，就不按账号数排名。编号仅在本次摘要有效，账号数不能换算成人数。`stats.repeat_authors` 包含回复和无文字记录，不能直接用来统计某项需求。
 4. **按证据收窄回答。** 20 条是保守的展示规则。若靠纯打卡、删除占位、广告或同账号复述才凑到 20 条，仍按有限样本处理。无关留言不能增强某项需求的证据。无论样本多大，都只描述本次样本，热门排序尤其容易突出少数声音。
@@ -37,7 +43,7 @@ description: Analyze comments from links, BV IDs or SocialLens digests. Find rec
 ## 引用日期或核对先后时
 
 - 报告统一使用用户指定的时区，其次用会话已知的用户时区，都未知则用 UTC。注明时区，即使只写月日也要先换算。逐条用 `time` 加本篇 `stats.comment_time_offset`，投稿用各自 `publish_time` 的偏移。跨午夜、跨年时同步改日期。按日统计须从逐条时间重新分组。
-- 有本地摘要时可用 [timeline.py](scripts/timeline.py) 核对。例 `python3 scripts/timeline.py --zone Asia/Shanghai --published '2026-10-18T01:12:25+08:00' digests.json`（从 Skill 目录运行）。只查日期可省略 `--published`。只传已核实时间的候选作品，脚本按输入位置和篇内编号输出，不判定内容是否相关。
+- 有本地摘要时可用 [timeline.py](scripts/timeline.py) 核对。例 `uv run --script scripts/timeline.py --zone Asia/Shanghai --published '2026-10-18T01:12:25+08:00' digests.json`（从 Skill 目录运行）。只查日期可省略 `--published`。只传已核实时间的候选作品，脚本按输入位置和篇内编号输出，不判定内容是否相关。
 - 来源时区不明时保留原值并标明“时区未知”，不套用用户时区。相对时间、估算时间不换算为精确日期。缺时间、无法确定顺序或同一分钟时标明先后不明。
 
 ## 让每条判断有依据

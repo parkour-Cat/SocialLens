@@ -26,5 +26,6 @@ CLAUDE.md
 docs/design.md
 docs/ui-proposal.*
 backend/tests/fixtures_raw/
+backend/tests/fixtures_review/
 .claude/
 content-plan/

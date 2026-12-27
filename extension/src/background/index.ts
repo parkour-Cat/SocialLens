@@ -10,6 +10,7 @@ import { platformForUrl, platforms } from "../platforms";
 import { log } from "../shared/log";
 import type { BackendToExt, ContentToBg, ExtStatus, PopupToBg } from "../shared/messages";
 import { BUILD } from "./env";
+import { inspectBackend } from "./inspect";
 import { cancelTask, pendingCount, rejectAllPending, runTask, settlePageResult } from "./execute";
 import { DEFAULT_BACKEND, connect, httpBase, linkState, loadConfig, onBackendClosed, onBackendMessage, reconnectNow, remoteLog, wsSend } from "./link";
 import { broadcastTabStates, isLoggedIn, pool, pushCaptureConfig, recording, scheduleTabStates, tabPlatform, tabsForPlatform } from "./tabs";
@@ -79,7 +80,7 @@ chrome.runtime.onMessage.addListener((msg: ContentToBg | PopupToBg, sender, send
       log.debug("[page]", msg.msg, msg.data ?? "");
       return false;
     case "popup.status":
-      void buildStatus().then(sendResponse);
+      void buildStatus().then(sendResponse, () => sendResponse(null));
       return true;
     case "popup.save":
       void chrome.storage.local
@@ -109,12 +110,13 @@ chrome.tabs.onRemoved.addListener((id) => {
 // ---- status (popup, dev hook) -------------------------------------------------------------
 
 async function buildStatus(): Promise<ExtStatus> {
+  const cfg = linkState().config ?? (await loadConfig());
+  const [inspection, saved] = await Promise.all([inspectBackend(cfg.backendUrl), chrome.storage.local.get("lastConnectedPort")]);
   const link = linkState();
-  const cfg = link.config ?? (await loadConfig());
   const platformStates: ExtStatus["platforms"] = {};
   for (const def of platforms) {
     const tabs = await tabsForPlatform(def);
-    platformStates[def.id] = { name: def.name, logged_in: await isLoggedIn(def), tab_ids: tabs.map((t) => t.id!), recording: recording.has(def.id), login_url: def.loginUrl, login_hint: def.loginHint };
+    platformStates[def.id] = { name: def.name, logged_in: await isLoggedIn(def), login_required: def.loginRequired !== false, tab_ids: tabs.map((t) => t.id!), recording: recording.has(def.id), login_url: def.loginUrl, login_hint: def.loginHint };
   }
   // The tab the user is looking at (popups open on the active tab of the focused window).
   let currentTab: ExtStatus["currentTab"] = null;
@@ -126,23 +128,27 @@ async function buildStatus(): Promise<ExtStatus> {
     currentTab = null;
   }
   // Paused queues come from the backend's status route (the extension only sees its own tasks).
-  let alerts: ExtStatus["alerts"] = [];
-  if (link.connected) {
-    try {
-      const res = await fetch(httpBase(cfg.backendUrl) + "/api/v1/status");
-      const body = (await res.json()) as { data?: { queues?: Record<string, { paused_for_s?: number }> } };
-      for (const [pid, q] of Object.entries(body.data?.queues ?? {})) {
-        if ((q.paused_for_s ?? 0) > 0 && platformStates[pid]) alerts.push({ platform: pid, name: platformStates[pid].name, paused_for_s: q.paused_for_s! });
+  const alerts: ExtStatus["alerts"] = [];
+  const { data, port } = inspection;
+  let problem = link.connected ? null : link.rejected ? "auth" as const : inspection.problem ?? "unlinked";
+  if (!link.connected && !link.rejected && data) void connect();
+  if (link.connected && data) {
+    for (const [pid, q] of Object.entries(data.queues)) {
+      if (Number.isFinite(q?.paused_for_s) && q.paused_for_s! > 0 && Object.hasOwn(platformStates, pid)) {
+        alerts.push({ platform: pid, name: platformStates[pid].name, paused_for_s: q.paused_for_s! });
       }
-    } catch {
-      alerts = [];
+    }
+    const warnings = data.extension.warnings;
+    if (link.connectionId && Array.isArray(warnings) && warnings.some(w => w?.conn === link.connectionId && w.code === "missing_actions")) {
+      problem = "missing_actions";
     }
   }
   return {
-    connected: link.connected,
+    connected: link.connected, problem, port,
+    seen: port != null && port === saved.lastConnectedPort,
     backendUrl: cfg.backendUrl,
     hasToken: !!cfg.token,
-    backendVersion: link.backendVersion,
+    backendVersion: link.backendVersion ?? data?.backend_version ?? null,
     lastError: link.lastError,
     platforms: platformStates,
     pendingTasks: pendingCount(),
@@ -163,7 +169,7 @@ async function buildStatus(): Promise<ExtStatus> {
 chrome.alarms.create(ALARM, { periodInMinutes: 0.5 });
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name !== ALARM) return;
-  if (!linkState().connected) void connect();
+  if (!linkState().connected && !linkState().rejected) void connect();
   void pool.gcSessionTabs();
 });
 chrome.runtime.onStartup.addListener(() => void connect());

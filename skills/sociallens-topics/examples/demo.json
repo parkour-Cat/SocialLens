@@ -1,0 +1,308 @@
+{
+  "keyword": "字幕导出 / subtitle export",
+  "source": "search",
+  "results": [
+    {
+      "platform": "bilibili",
+      "reports": [
+        {
+          "platform": "bilibili",
+          "post": {
+            "id": "demo-b1",
+            "title": "录屏后怎么加字幕",
+            "url": null,
+            "publish_time": null,
+            "metrics": {
+              "comments": 84
+            }
+          },
+          "post_error": null,
+          "stats": {
+            "fetched": 7,
+            "top_level_with_text": 5,
+            "top_level_accounts": 3,
+            "top_level_without_author_ref": 1,
+            "replies": 1,
+            "without_text": 1,
+            "reported_total": 84
+          },
+          "collect": {
+            "status": "done",
+            "stopped_by": "limit",
+            "error": null,
+            "pagination_exhausted": false,
+            "total": null,
+            "post_total": 84,
+            "count": 7,
+            "count_comparison": "below_reported",
+            "complete": false,
+            "limit": 7,
+            "max_pages": 2,
+            "pages": 1,
+            "task_id": null
+          },
+          "limited": true,
+          "limitations": [
+            "small_sample"
+          ],
+          "themes": [
+            {
+              "label": "SRT",
+              "roots": 3,
+              "accounts": 2,
+              "unknown_accounts": 0,
+              "support": [
+                "T1",
+                "T3",
+                "O1",
+                "O2"
+              ],
+              "opposition": [
+                "T2"
+              ],
+              "distinct_texts": 3,
+              "action": "verify"
+            },
+            {
+              "label": "手机版",
+              "roots": 1,
+              "accounts": 0,
+              "unknown_accounts": 1,
+              "support": [
+                "O3"
+              ],
+              "opposition": [],
+              "distinct_texts": 1,
+              "action": "verify"
+            }
+          ],
+          "quotes": [
+            {
+              "ref": "T1",
+              "text": "Windows 上怎么单独导出 SRT 字幕？",
+              "likes": 12,
+              "time": null,
+              "author_ref": "A1",
+              "reply": false,
+              "parent_ref": null
+            },
+            {
+              "ref": "T2",
+              "text": "我只要压进画面，不需要 SRT 文件。",
+              "likes": 7,
+              "time": null,
+              "author_ref": "A2",
+              "reply": false,
+              "parent_ref": null
+            },
+            {
+              "ref": "T3",
+              "text": "SRT 在哪里导出？我只找到导出视频。",
+              "likes": 3,
+              "time": null,
+              "author_ref": "A3",
+              "reply": false,
+              "parent_ref": null
+            },
+            {
+              "ref": "O1",
+              "text": "再问一次，求 SRT 导出步骤。",
+              "likes": 1,
+              "time": null,
+              "author_ref": "A1",
+              "reply": false,
+              "parent_ref": null
+            },
+            {
+              "ref": "O2",
+              "text": "我也想知道怎么导出 SRT。",
+              "likes": 1,
+              "time": null,
+              "author_ref": "A4",
+              "reply": true,
+              "parent_ref": "T1"
+            },
+            {
+              "ref": "O3",
+              "text": "手机版能用吗？",
+              "likes": 0,
+              "time": null,
+              "author_ref": null,
+              "reply": false,
+              "parent_ref": null
+            }
+          ],
+          "focus": [
+            "SRT"
+          ],
+          "method": "local_rules"
+        }
+      ],
+      "found": 12,
+      "error": null,
+      "failures": []
+    },
+    {
+      "platform": "youtube",
+      "reports": [
+        {
+          "platform": "youtube",
+          "post": {
+            "id": "demo-y1",
+            "title": "Subtitle formats",
+            "url": null,
+            "publish_time": null,
+            "metrics": {
+              "comments": 17
+            }
+          },
+          "post_error": null,
+          "stats": {
+            "fetched": 3,
+            "top_level_with_text": 3,
+            "top_level_accounts": 2,
+            "top_level_without_author_ref": 1,
+            "replies": 0,
+            "without_text": 0,
+            "reported_total": 17
+          },
+          "collect": {
+            "status": "done",
+            "stopped_by": "max_pages",
+            "error": null,
+            "pagination_exhausted": false,
+            "total": null,
+            "post_total": 17,
+            "count": 3,
+            "count_comparison": "below_reported",
+            "complete": false,
+            "limit": 7,
+            "max_pages": 2,
+            "pages": 2,
+            "task_id": null
+          },
+          "limited": true,
+          "limitations": [
+            "small_sample"
+          ],
+          "themes": [
+            {
+              "label": "SRT",
+              "roots": 3,
+              "accounts": 2,
+              "unknown_accounts": 1,
+              "support": [
+                "T1",
+                "T2",
+                "T3"
+              ],
+              "opposition": [],
+              "distinct_texts": 3,
+              "action": "verify"
+            }
+          ],
+          "quotes": [
+            {
+              "ref": "T1",
+              "text": "How can I export SRT instead of a video?",
+              "likes": 4,
+              "time": null,
+              "author_ref": "A1",
+              "reply": false,
+              "parent_ref": null
+            },
+            {
+              "ref": "T2",
+              "text": "I already have SRT. How can I fix the timing?",
+              "likes": 2,
+              "time": null,
+              "author_ref": "A2",
+              "reply": false,
+              "parent_ref": null
+            },
+            {
+              "ref": "T3",
+              "text": "SRT export on mobile?",
+              "likes": 0,
+              "time": null,
+              "author_ref": null,
+              "reply": false,
+              "parent_ref": null
+            }
+          ],
+          "focus": [
+            "SRT"
+          ],
+          "method": "local_rules"
+        }
+      ],
+      "found": 8,
+      "error": null,
+      "failures": []
+    },
+    {
+      "platform": "douyin",
+      "reports": [],
+      "found": 0,
+      "error": "captcha_required",
+      "failures": []
+    }
+  ],
+  "themes": [
+    {
+      "label": "SRT",
+      "sources": [
+        {
+          "platform": "bilibili",
+          "post_id": "demo-b1",
+          "support": [
+            "T1",
+            "T3",
+            "O1",
+            "O2"
+          ],
+          "opposition": [
+            "T2"
+          ],
+          "roots": 3
+        },
+        {
+          "platform": "youtube",
+          "post_id": "demo-y1",
+          "support": [
+            "T1",
+            "T2",
+            "T3"
+          ],
+          "opposition": [],
+          "roots": 3
+        }
+      ],
+      "posts": 2,
+      "platforms": [
+        "bilibili",
+        "youtube"
+      ],
+      "roots": 6
+    },
+    {
+      "label": "手机版",
+      "sources": [
+        {
+          "platform": "bilibili",
+          "post_id": "demo-b1",
+          "support": [
+            "O3"
+          ],
+          "opposition": [],
+          "roots": 1
+        }
+      ],
+      "posts": 1,
+      "platforms": [
+        "bilibili"
+      ],
+      "roots": 1
+    }
+  ]
+}

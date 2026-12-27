@@ -1,0 +1,23 @@
+{
+  "code": 0,
+  "data": {
+    "cursor": {
+      "is_end": true,
+      "all_count": 10
+    },
+    "replies": [
+      {
+        "rpid": 90909090,
+        "oid": 101,
+        "content": {
+          "message": "请问这一步可以回退吗？"
+        },
+        "member": {
+          "mid": 2,
+          "uname": "示例用户"
+        },
+        "ctime": 1781000120
+      }
+    ]
+  }
+}

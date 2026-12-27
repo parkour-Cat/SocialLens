@@ -16,6 +16,7 @@ class ErrorCode(StrEnum):
     UNKNOWN_PLATFORM = "unknown_platform"
     BAD_REQUEST = "bad_request"
     EXTENSION_ERROR = "extension_error"
+    UPDATE_UNAVAILABLE = "update_unavailable"
     NOT_FOUND = "not_found"
     CURSOR_EXPIRED = "cursor_expired"
     INTERNAL = "internal"
@@ -32,6 +33,7 @@ HTTP_STATUS: dict[ErrorCode, int] = {
     ErrorCode.UNKNOWN_PLATFORM: 404,
     ErrorCode.BAD_REQUEST: 400,
     ErrorCode.EXTENSION_ERROR: 502,
+    ErrorCode.UPDATE_UNAVAILABLE: 503,
     ErrorCode.NOT_FOUND: 404,
     ErrorCode.CURSOR_EXPIRED: 410,
     ErrorCode.INTERNAL: 500,

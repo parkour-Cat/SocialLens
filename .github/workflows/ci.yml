@@ -14,7 +14,13 @@ permissions:
 
 jobs:
   backend:
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONUTF8: "1"
+      NO_PROXY: "127.0.0.1,localhost,::1"
     defaults:
       run:
         working-directory: backend
@@ -27,10 +33,18 @@ jobs:
       - name: Install
         run: uv sync --extra dev --frozen
       - name: Lint
-        run: uv run ruff check sociallens tests ../scripts/scrub_fixtures.py
+        run: uv run ruff check sociallens tests hatch_build.py ../skills/sociallens-topics/scripts ../skills/sociallens-tracking/scripts ../scripts/scrub_fixtures.py ../scripts/e2e_research.py ../scripts/e2e_setup.py ../scripts/e2e_onboarding.py ../scripts/e2e_skills.py ../scripts/package_extension.py ../scripts/platforms.py
       - name: Test
-        # Parser tests skip when their recorded fixtures are absent (they are not committed).
+        # Parser tests use synthetic and reviewed samples. Missing recordings are reported as skips.
         run: uv run pytest -q -rs
+      - name: Agent skills with local sample data
+        run: uv run python ../scripts/e2e_skills.py
+      - name: Research and setup console (isolated offline data)
+        if: runner.os == 'Linux'
+        run: |
+          uv run playwright install --with-deps --only-shell chromium
+          uv run python ../scripts/e2e_research.py
+          uv run python ../scripts/e2e_setup.py
 
   extension:
     runs-on: ubuntu-latest
@@ -42,6 +56,7 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: 10
+      - uses: astral-sh/setup-uv@v6
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -52,9 +67,18 @@ jobs:
       - name: Typecheck
         run: pnpm typecheck
       - name: Test
-        run: pnpm test
+        run: |
+          pnpm test
+          node --test ../backend/tests/ui_history.test.mjs ../backend/tests/ui_research.test.mjs ../backend/tests/ui_setup.test.mjs
+          uv run --project ../backend --frozen python ../scripts/platforms.py check
       - name: Build
         run: pnpm build
+      - name: Check first use in a fresh Chromium profile
+        working-directory: backend
+        run: |
+          uv sync --extra dev --frozen
+          uv run playwright install --with-deps chromium
+          uv run python ../scripts/e2e_onboarding.py
       - uses: actions/upload-artifact@v4
         with:
           name: sociallens-extension

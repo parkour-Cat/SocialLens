@@ -1,0 +1,91 @@
+/* Installation, per-action evidence and desktop updates. */
+.ck { max-width: 1190px; width: 100%; }
+.ck .ph .stats { align-items: center; gap: 10px; }
+.ck-tabs, .ck-flex, .ck-platform, .ck-status, #ck-site, #ck-metrics { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.ck-status { font-size: 12px; color: var(--mute); }
+.ck-status span, .ck-history h2 { margin-right: auto; }
+.ck-tabs { gap: 24px; border-bottom: 1px solid var(--line); }
+.ck-tabs a { font-size: 14px; color: var(--mute); font-weight: 500; padding: 8px 0 11px; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.ck-tabs a:hover, .ck-tabs a[aria-current] { text-decoration: none; color: var(--accent-text); border-color: var(--accent); }
+.ck-panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh-1); min-width: 0; }
+.ck-panel h2 { font-size: 15px; font-weight: 620; line-height: 1.5; margin: 0; }
+.ck-panel p { color: var(--mute); line-height: 1.7; margin: 5px 0 12px; font-size: 13px; }
+.ck-panel p:last-child { margin-bottom: 0; }
+.ck-step { display: grid; grid-template-columns: 30px 1fr; padding: 20px 24px; gap: 14px; }
+.ck-step + .ck-step { border-top: 1px solid var(--line); }
+.ck-step > b { display: grid; place-items: center; width: 28px; height: 28px; color: var(--accent-text); background: var(--sel); border: 1px solid color-mix(in srgb,var(--accent) 23%,transparent); border-radius: 50%; font-size: 13px; }
+.ck-step > div { min-width: 0; }
+.ck-step h2 { margin: 2px 0 7px; }
+.ck-step .ck-flex, #ck-site { margin-top: 7px; color: var(--mute); font-size: 12px; }
+#ck-site { margin-top: 0; }
+.ck-guide { max-width: 920px; }
+#ck-manual summary, #ck-extension > a { font-size: 13px; color: var(--accent-text); cursor: pointer; }
+#ck-manual[open] summary { margin-bottom: 8px; }
+.ck-command { background: var(--panel-2); display: flex; align-items: center; justify-content: space-between; gap: 10px; border-radius: var(--r-sm); padding: 7px 9px 7px 12px; max-width: 530px; }
+.ck-command code { font: 12.5px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+.ck-badge { display: inline-flex; align-items: center; white-space: nowrap; gap: 5px; font-size: 12px; font-weight: 500; line-height: 1.5; border-radius: 6px; padding: 2px 7px; }
+.ck-badge i { display: block; width: 6px; height: 6px; background: currentColor; border-radius: 50%; }
+.ck-badge.quiet { background: var(--panel-2); color: var(--mute); }
+.ck-badge.ok { background: var(--ok-soft); color: var(--ok); }
+.ck-badge.warn, .ck-panel .ck-warn { background: var(--warn-soft); color: var(--warn); }
+.ck-badge.bad { background: var(--bad-soft); color: var(--bad); }
+.ck-panel .ck-warn { border-radius: var(--r-sm); padding: 7px 10px; overflow-wrap: anywhere; }
+.ck input:not([type=checkbox]), .ck select { min-width: 0; max-width: 100%; background: var(--panel); color: var(--text); border: 1px solid var(--line-2); font-size: 13px; height: 35px; padding: 0 10px; border-radius: var(--r-sm); }
+.ck :is(input,select,button,a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ck-form { padding: 18px 20px 20px; }
+.ck-form form { display: grid; grid-template-columns: minmax(180px,2fr) minmax(150px,1fr) auto auto; align-items: end; gap: 12px; }
+.ck-form label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; font-weight: 500; min-width: 0; }
+.ck-form .ck-next { flex-direction: row; gap: 6px; align-items: center; height: 35px; cursor: pointer; white-space: nowrap; }
+.ck-next input { accent-color: var(--accent); }
+#ck-result:not(:empty), #ck-update-result:not(:empty) { margin-top: 15px; font-size: 13px; line-height: 1.6; overflow-wrap: anywhere; }
+.ck-outcome { border-top: 1px solid var(--line); padding-top: 13px; }
+.ck-outcome > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px,100%),1fr)); gap: 10px; margin-top: 8px; }
+.ck-outcome > div > div { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; align-items: center; background: var(--panel-2); padding: 10px 12px; border-radius: 8px; font-size: 12px; }
+.ck-outcome > div > div > span:last-child { width: 100%; color: var(--mute); }
+.ck-outcome small { margin-left: 8px; font-size: inherit; }
+.ck-history { overflow: hidden; }
+.ck-history > :is(p,.ck-flex), #ck-metrics { padding: 0 20px; }
+.ck-history > div:first-child { padding-top: 17px; }
+.ck-filters { gap: 8px; }
+#ck-total { margin-left: auto; color: var(--mute); font-size: 12px; font-variant-numeric: tabular-nums; }
+#ck-metrics { margin: 12px 0; gap: 6px; }
+#ck-metrics button { font-size: 12px; background: var(--panel-2); color: var(--mute); border-radius: 6px; border: 1px solid transparent; padding: 4px 8px; }
+#ck-metrics button:is(:hover,[aria-pressed=true]) { border-color: var(--accent); background: var(--sel); color: var(--accent-text); }
+#ck-metrics b { color: var(--text); margin-left: 4px; }
+.ck-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ck-table th, .ck-table td { text-align: left; padding: 12px 8px; border-top: 1px solid var(--line); vertical-align: middle; }
+.ck-table tr > :first-child { padding-left: 20px; }
+.ck-table tr > :last-child { padding-right: 20px; }
+.ck-table th { font-weight: 500; font-size: 12px; color: var(--mute); background: var(--panel-2); padding-block: 9px; }
+.ck-table tbody tr:hover { background: var(--sel); }
+.ck-table time { font-variant-numeric: tabular-nums; font-size: 12px; }
+.ck-table small { display: block; color: var(--mute); font-size: 11.5px; margin-top: 3px; overflow-wrap: anywhere; }
+.ck-platform { gap: 6px; }
+.ck-empty { padding: 28px 16px; text-align: center; color: var(--mute); border-top: 1px solid var(--line); }
+@media (max-width: 980px) {
+  .ck-table, .ck-table tbody { display: block; }
+  .ck-table thead { display: none; }
+  .ck-table tr { border-top: 1px solid var(--line); display: grid; grid-template-columns: .9fr 1.1fr 1fr; padding: 14px 18px; gap: 9px; align-items: start; }
+  .ck-table tr > td:nth-child(n) { border: 0; padding: 0; font-size: 12px; }
+  .ck-table td[data-label]::before { content: attr(data-label); display: block; color: var(--mute); margin-bottom: 3px; font-size: 11px; }
+}
+@media (max-width: 770px) {
+  .ck-form form { grid-template-columns: 1fr 1fr; }
+  .ck-form label:not(.ck-next) { grid-column: 1 / -1; }
+  .ck .ph { gap: 10px; }
+  .ck-step { grid-template-columns: 24px 1fr; gap: 10px; padding: 16px 13px; }
+  .ck-step > b { width: 24px; height: 24px; }
+  .ck-history > :is(p,.ck-flex), #ck-metrics, .ck-form, .ck-table tr { padding-inline: 13px; }
+  #ck-total { margin-left: 0; }
+  .ck-tabs { gap: 17px; }
+  .ck-tabs a { font-size: 13px; }
+  .ck-filters select { flex: 1 0 40%; }
+}
+@media (max-width: 500px) {
+  .ck .ph .stats { width: 100%; justify-content: space-between; }
+  .ck-table tr { grid-template-columns: 1fr 1fr; }
+  .ck-table td:nth-child(3) { grid-column: 1 / -1; display: flex; gap: 8px; }
+  .ck-table td[data-label]:nth-child(4) { grid-column: 1 / -1; }
+  .ck-table td:nth-child(4) small { display: inline; margin-left: 8px; }
+  .ck-entry, .rs-entry { flex-shrink: 0; }
+}

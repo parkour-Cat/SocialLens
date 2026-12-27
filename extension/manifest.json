@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "SocialLens",
-  "version": "0.1.0",
+  "version": "0.5.1",
   "description": "Local social media data gateway. Captures and executes requests inside your own logged-in tabs.",
   "minimum_chrome_version": "120",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA12Qi4umarGMp+e5Fp44Wr2OjhSLrmVVsy9A3pA7GwPgJs5HB6f1JhqFI+qIw2SZCta7fdua96xs/hfj4rzuIolFO1c95EWpTHevLq64qjo4797HvXbEOCxWS7ZwY/pQKTJ9ROZFBKPnGiDePNxBL2zdd6R0sd8TD3zon6B8QwJu7oNtYKajDbDnPcZ2SMYAnjlKCJnMuQ4JyvR0DHRb91AaVBouh4MAk21pykR8F4EjB22igKkM9/N5nJWnrYAjmY+G/uwan8eICFkz99qL6cmIpOGGhF8X77HV+fH5DazHm28U7spJ7dLhpZklgVfbHn+evWD4ne0SH14MNJLJtOQIDAQAB",

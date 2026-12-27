@@ -94,6 +94,17 @@ def _line(c: dict, ref: str, refs: dict[str, str], author_ref: str | None) -> di
     return out
 
 
+def mask_digest_authors(digest: dict | None) -> None:
+    """Clear display-name fields in a response. Free text and URLs are unchanged."""
+    if not isinstance(digest, dict):
+        return
+    repeated = (digest.get("stats") or {}).get("repeat_authors") or []
+    for rows in ([digest.get("post")], digest.get("top_comments") or [], digest.get("others") or [], repeated):
+        for row in rows:
+            if isinstance(row, dict) and "author" in row:
+                row["author"] = None
+
+
 def digest_url(platform: str | None, url: str | None) -> str | None:
     """Keep the note identity without copying Xiaohongshu navigation tokens into a digest."""
     if platform == "xiaohongshu" and url:

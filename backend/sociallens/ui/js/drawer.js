@@ -2,6 +2,8 @@
 // their profile plus their posts, comments show the comment. Call-strategy platforms fetch the full detail
 // automatically (debounced, memoised); navigate-strategy ones wait for a click because it costs a page load.
 import { actCtx, $, esc, J, fmtN, fmtT, fmtDur, api, toast, on, act, go, logo, pname, pcolor, capsOf, strategy, itemKind, xs, IC, parseHash, hashFor } from "./core.js";
+import { Z } from "./i18n.js";
+import { icon } from "./research-common.js";
 import { getList, listId, renderList, renderThread, avatar, titleOf, viewOf, viewSeg, setView, isReply } from "./results.js";
 
 const D = { stack: [], cur: null, full: false, pushed: false, timer: null };
@@ -215,7 +217,7 @@ function commentsTab(c) {
   if (!s || (s.loading && !s.items.length)) return `<div class="skel">${Array.from({ length: 4 }, () => `<div class="skrow"><div class="sk" style="width:30px;height:30px;border-radius:50%"></div><div class="skcol"><div class="sk" style="height:12px;width:30%"></div><div class="sk" style="height:14px;width:85%"></div></div></div>`).join("")}</div>`;
   if (s.err && !s.items.length) return `<div class="banner bad">${esc(s.err)}<button class="btn sm" data-act="drMoreComments">重试</button></div>`;
   if (!s.items.length) return `<div class="empty">没有评论</div>`;
-  return `<div class="chead"><b>${fmtN(c.it.metrics?.comments ?? s.total ?? s.items.length)} 条评论</b><span class="faint">· 已加载 ${s.items.length}</span></div>${renderThread(s.items, c.pid, null, { postId: c.it.id, xsec: xs(c.it), rich })}${s.cursor ? `<div class="more"><button class="btn sm" data-act="drMoreComments" ${s.loading ? "disabled" : ""}>${s.loading ? "加载中…" : "加载更多评论"}</button></div>` : ""}`;
+  return `<div class="chead"><b>${fmtN(c.it.metrics?.comments ?? s.total ?? s.items.length)} 条评论</b><span class="faint">· 已加载 ${s.items.length}</span></div>${renderThread(s.items, c.pid, listId(s.items), { postId: c.it.id, xsec: xs(c.it), rich })}${s.cursor ? `<div class="more"><button class="btn sm" data-act="drMoreComments" ${s.loading ? "disabled" : ""}>${s.loading ? "加载中…" : "加载更多评论"}</button></div>` : ""}`;
 }
 function userContent(c) {
   const u = c.it, m = u.metrics || {}, parts = [];
@@ -249,9 +251,27 @@ export function render() {
   const body = c.loading ? `<div class="skel"><div class="sk" style="height:220px"></div><div class="sk" style="height:18px;width:70%"></div><div class="sk" style="height:14px;width:40%"></div></div>`
     : c.missing ? `<div class="empty">本地缓存里没有这一条。<br>${c.kind === "posts" && capsOf(c.pid).has("get_post") ? `<button class="btn sm" data-act="drDetail" style="margin-top:10px">从${esc(pname(c.pid))}加载</button>` : ""}</div>`
     : c.kind === "users" ? userContent(c) : c.kind === "comments" ? commentContent(c) : c.tab === "comments" ? commentsTab(c) : postContent(c);
-  el.innerHTML = `<div class="dh">${D.stack.length ? `<button class="iconbtn" data-act="drBack" title="返回">${IC.back}</button>` : ""}${logo(c.pid)}<span class="dhp">${esc(pname(c.pid))}</span><span class="pill">${typeName}</span>${c.kind === "posts" && isReply(it) ? `<span class="pill reply">↩ 回复</span>` : ""}<span class="mono faint ell">${esc(it.id)}</span><span class="sp"></span>${it.url ? `<a class="iconbtn" href="${esc(it.url)}" target="_blank" rel="noreferrer" title="在原平台打开">${IC.ext}</a>` : ""}<button class="iconbtn" data-act="drFull" title="${D.full ? "收起为侧栏" : "展开为全宽详情页"}">${D.full ? IC.shrink : IC.expand}</button><button class="iconbtn" data-act="drClose" title="关闭（Esc）">${IC.x}</button></div>${tabs}<div class="db" id="dr-scroll" data-key="${esc(key(it))}"><div class="dbi" style="--pc:${pcolor(c.pid)}">${body}</div></div>`;
+  el.innerHTML = `<div class="dh">${D.stack.length ? `<button class="iconbtn" data-act="drBack" title="返回">${IC.back}</button>` : ""}${logo(c.pid)}<span class="dhp">${esc(pname(c.pid))}</span><span class="pill">${typeName}</span>${c.kind === "posts" && isReply(it) ? `<span class="pill reply">↩ 回复</span>` : ""}<span class="mono faint ell">${esc(it.id)}</span><span class="sp"></span>${it.url ? `<a class="iconbtn" href="${esc(it.url)}" target="_blank" rel="noreferrer" title="在原平台打开">${IC.ext}</a>` : ""}<button class="iconbtn" data-act="drFull" title="${D.full ? "收起为侧栏" : "展开为全宽详情页"}">${D.full ? IC.shrink : IC.expand}</button><button class="iconbtn" data-act="drClose" title="关闭（Esc）">${IC.x}</button></div>${tabs}<div class="db" id="dr-scroll" data-key="${esc(key(it))}"><div class="dbi" style="--pc:${pcolor(c.pid)}">${researchTools(c)}${body}</div></div>`;
   if (keep) $("dr-scroll").scrollTop = keep;
 }
 // drDetail also covers route items missing from the cache: fetch get_post by id
+function researchTools(c) {
+  if (c.missing || c.loading) return "";
+  const post = c.kind === "posts", user = c.kind === "users", caps = capsOf(c.pid);
+  const button = (action, glyph, label) => `<button class="btn sm" data-act="${action}">${icon(glyph)}${label}</button>`;
+  const tools = [];
+  if (post && caps.has("get_comments")) tools.push(button("drReport", "report", Z("分析评论", "Analyze comments")));
+  if (post || c.kind === "comments") tools.push(button("drSave", "library", Z("存入知识库", "Save to library")));
+  if (post && caps.has("get_transcript")) tools.push(button("drTranscript", "plus", Z("收藏字幕", "Save transcript")));
+  if ((user || c.it.author?.id) && caps.has("get_user_posts")) {
+    tools.push(button("drTrack", "tracking", user ? Z("追踪账号", "Track account") : Z("追踪作者", "Track author")));
+  }
+  return tools.length ? `<div class="rs-line rs-drawer">${tools.join("")}</div>` : "";
+}
+on("drSave", () => act("rsSaveItem", D.cur.it, D.cur.kind, D.cur.pid));
+on("drTranscript", () => act("rsTranscript", D.cur.it, D.cur.pid, actCtx().el));
+on("drReport", () => act("rsAnalyzePost", D.cur.it, D.cur.pid));
+on("drTrack", () => act("rsTrack", D.cur.kind === "users" ? D.cur.it : D.cur.it.author, D.cur.pid));
+
 on("drDetail", () => { const c = D.cur; if (!c) return; if (c.missing) { c.missing = false; c.kind = "posts"; c.detail = "idle"; c.it = { id: c.it.id, platform: c.pid }; } loadDetail(c); });
 $("scrim").addEventListener("click", close);

@@ -1,0 +1,4 @@
+interface:
+  display_name: "SocialLens 资料核对"
+  short_description: "在已收藏的资料中找出原文、分歧与出处，区分个人批注和事实"
+  default_prompt: "用 $sociallens-library 只查我保存的资料，核对我的问题，给出原文出处、分歧和待确认事项。"

@@ -69,7 +69,7 @@ const EN_RX = [
   [/^每 ([\d.]+) 小时$/, "every $1 h"],
   [/^从 (.+) 起$/, "since $1"],
   [/^探测(正常|异常|受阻) (.+)$/, (_, st, t) => `probe ${st === "正常" ? "ok" : st === "异常" ? "failed" : "blocked"} ${t}`],
-  [/^(\d+) 条(?:，共约 ([^，]+))?(，可翻页|，没有更多)?$/, (_, n, t, more) => `${n} items${t ? ` of ~${t}` : ""}${more === "，可翻页" ? ", more pages" : more === "，没有更多" ? ", no more" : ""}`],
+  [/^(\d+) 条(?:，共约 ([^，]+))?(，可翻页|，没有更多|，未获得下一页)?$/, (_, n, t, more) => `${n} items${t ? ` of ~${t}` : ""}${more === "，可翻页" ? ", more pages" : more ? ", no next page returned" : ""}`],
   [/^连续拉取中：(\d+) 条，(\d+) 页，([\d.]+) 秒$/, "Collecting: $1 items, $2 pages, $3 s"],
   [/^(\d+) 条 \/ (\d+) 页 · ([\d.]+) 秒$/, "$1 items / $2 pages · $3 s"],
   [/^(\d+) 条 \/ (\d+) 页$/, "$1 items / $2 pages"],
@@ -109,8 +109,10 @@ function trText(text) {
   return null;
 }
 function translateDom(root) {
-  if (ZH || !root) return;
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+  if (ZH || !root || root.closest?.('[translate="no"]')) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+    acceptNode: n => n.matches?.('[translate="no"]') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+  });
   const texts = [];
   for (let n = walker.currentNode; n; n = walker.nextNode()) {
     if (n.nodeType === Node.TEXT_NODE) { if (n.parentElement && !["SCRIPT", "STYLE"].includes(n.parentElement.tagName)) texts.push(n); }
@@ -158,7 +160,7 @@ export function installI18n() {
   document.documentElement.lang = "en";
   translateDom(document.body);
   const fix = (n) => translateDom(n.nodeType === Node.TEXT_NODE ? n.parentElement : n);
-  const mo = new MutationObserver((muts) => { for (const m of muts) { if (m.type === "characterData") { const r = trText(m.target.nodeValue); if (r != null && r !== m.target.nodeValue) m.target.nodeValue = r; } else if (m.type === "attributes") translateDom(m.target); else m.addedNodes.forEach(fix); } });
+  const mo = new MutationObserver((muts) => { for (const m of muts) { if (m.type === "characterData") { if (m.target.parentElement?.closest('[translate="no"]')) continue; const r = trText(m.target.nodeValue); if (r != null && r !== m.target.nodeValue) m.target.nodeValue = r; } else if (m.type === "attributes") translateDom(m.target); else m.addedNodes.forEach(fix); } });
   mo.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ["placeholder", "title", "data-tip"] });
   const t = new MutationObserver(() => { const r = trText(document.title); if (r && r !== document.title) document.title = r; });
   t.observe(document.querySelector("title"), { childList: true });

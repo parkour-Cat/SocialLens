@@ -78,10 +78,10 @@ $comment-insights 读取 docs/skills/examples/follow-up/ 下的两份文件。
 
 报告采用用户指定的时区，其次是会话里已知的用户时区，两者都没有时用 UTC。日期与时间一起换算，报告中标明时区。摘要内的 `busiest_days` 仍按来源日期分组，不能直接当成本地日期。缺少来源偏移的留言保留原值并标明时区未知，有相对时间或估算值时避免精确排序。
 
-[小红书模拟样本](examples/overnight/)复现了实测中容易看错的一条时间。素材、账号和留言均为虚构。用 Python 3.12 和系统时区库即可在仓库根目录复核。
+[小红书模拟样本](examples/overnight/)复现了实测中容易看错的一条时间。素材、账号和留言均为虚构。可在仓库根目录复核。下列命令在 Windows 上会自动安装时区数据。
 
 ```bash
-python3 skills/comment-insights/scripts/timeline.py --zone Asia/Shanghai \
+uv run --script skills/comment-insights/scripts/timeline.py --zone Asia/Shanghai \
   --published '2026-10-18T01:14:25+08:00' docs/skills/examples/overnight/digests.json
 ```
 
@@ -125,7 +125,9 @@ $comment-insights 读取 docs/skills/examples/tutorial.json。我这周只能再
 
 Skill 源文件在 `skills/comment-insights/`。本仓库通过 `.agents/skills/comment-insights` 的相对符号链接供 Codex 发现。`.claude/` 由 Git 忽略，Claude Code 的项目入口需要在本机创建。
 
-在 SocialLens 根目录执行下方命令可以为本项目启用 Claude Code。已有同名入口时跳过，不会覆盖本地版本。
+在 SocialLens 根目录运行 `uv run --project backend sociallens skill link --target claude --home .`，可为这个项目安装两个内置 Skill。Windows 没有创建符号链接的权限时会自动复制，也可加 `--copy`。用 `skill status` 查看安装方式。更新副本前先运行带相同 `--target` 和 `--home` 的 `skill unlink`，本地修改过的文件会保留。
+
+只想启用评论分析时，可在支持符号链接的终端运行下方命令。已有同名入口时跳过。
 
 ```sh
 mkdir -p .claude/skills
@@ -151,7 +153,7 @@ $comment-insights 帖子链接 这条高赞批评在其他评论里也常见吗�
 
 想多看一些时，在第一次提问就明确范围，例如“这篇多读一点，最多 500 条、40 页”。Skill 会在 `comment_digest` 上使用 `limit=500, max_pages=40`。条数允许 1–1000，页数允许 1–100。只放宽其中一项，另一项仍然生效。列表已读完时提高上限不会增加样本。看到 `queued` 或 `running` 表示后台仍在工作，当前只有阶段结果，不要重新发起整次采集。
 
-**数据边界**　摘要可能带有昵称、评论文本、回复关系和帖子链接。核对作者时，作品详情和列表还可能包含平台账号 ID 和链接令牌。使用云端模型时，客户端可能把这些字段发给模型。Skill 要求报告省略昵称等信息，这只影响报告展示。分享原始材料前请另外检查正文、链接参数和身份信息。
+**数据边界**　从 0.1.1 起，MCP 的 `comment_digest` 默认隐藏作者和留言者的昵称，保留本次摘要内部的账号编号。需要保留昵称时可明确传 `hide_authors=false`。直接调用 HTTP 接口时用 `hide_authors=true` 隐藏昵称。可先在本地运行 `sociallens digest "帖子链接" --hide-authors` 预览。正文和链接仍可能包含个人信息，其他工具返回的详情和列表也可能包含账号标识。使用云端模型前请检查要分享的内容。
 
 ## 核对摘要字段
 
@@ -170,7 +172,7 @@ $comment-insights 帖子链接 这条高赞批评在其他评论里也常见吗�
 | `stats.top_level_without_author_ref` | 有文字但无法确定账号的一级评论条数。不能把这些条目都算成同一账号，也不能假设每条都属于不同账号。 |
 | `time`、`stats.comment_time_offset` | 单条评论的绝对时间精确到分钟。可见文字留言中，带时间的条目具有相同且明确的 UTC 偏移时，摘要只记录一次偏移，如 `+00:00`。作品按自身 `publish_time` 的偏移换算。同一分钟或缺少时间时，先后不明。旧摘要缺时区时，只有时差不影响顺序才按日期判断。 |
 | `stats.time_note` | 含相对时间时保留网站原文，省略统一偏移。不能用估算的 `first`、`last` 推断单条留言时间。YouTube 投稿列表中的时间也可能由相对时间估算。 |
-| `stats.repeat_authors` | 全部采集记录中发言至少两次的前 10 个可区分账号，包含回复和无文字记录。按账号分组，显示最先读到的非空昵称。旧版按昵称分组，分析旧摘要时只统计留言条数。 |
+| `stats.repeat_authors` | 全部采集记录中发言至少两次的前 10 个可区分账号，包含回复和无文字记录。按账号分组，允许显示昵称时取最先读到的非空昵称。旧版按昵称分组，分析旧摘要时只统计留言条数。 |
 | `parent_ref`、`reply_to` | 如上级也在可读文本中，`parent_ref` 给出其本次编号。平台可能只标明讨论根。未匹配时只保留原 `reply_to`，不猜测归属。 |
 | `collect.limit`、`collect.max_pages`、`collect.pages` | 本次采用的记录上限、页数上限和已读取页数。旧摘要可能不含配置值。 |
 | `collect.total` | 评论列表最近一次返回的非空总数。分页未重复给出总数时，保留之前的值。 |
@@ -178,7 +180,7 @@ $comment-insights 帖子链接 这条高赞批评在其他评论里也常见吗�
 
 MCP 和 REST 的 `comment_digest` 默认读取作品详情。已用 `get_post` 取得详情时可传 `include_post=false` 跳过重复读取，此时 `post=null`，摘要里的总数取自评论列表或为空。详情请求返回未登录、验证码、限流或超时错误时，直接返回错误，不再排队读评论。普通详情缺失时仍尝试读取评论，并用 `post_error` 标明详情错误。
 
-`collect.status=done` 仍可能包含采集中断。检查 `stopped_by`、`complete` 和 `error`。`limit` 和 `max_pages` 分别表示达到本地条数和页数上限。只有 `no_more` 且 `complete=true` 表示本次可见列表已到末尾。验证码和限流应看错误码 `captcha_required` 和 `rate_limited`，不能从读取条数推断。总量未知时要说“本次读到多少条”，避免推断帖子一共有多少评论。
+`collect.status=done` 仍可能包含采集中断。检查 `stopped_by`、`complete` 和 `error`。`limit` 和 `max_pages` 分别表示达到本地条数和页数上限。`no_more` 或 `pagination_exhausted=true` 只表明平台没有给出下一页。`count_comparison` 区分计数相符、偏少、偏多、未知和来源矛盾。计数相符、未跳过记录且读到末页时才有 `complete=true`，仍不能断定所有回复都已展开。验证码和限流应看错误码 `captcha_required` 和 `rate_limited`，不能从读取条数推断。总量未知时要说“本次读到多少条”，避免推断帖子一共有多少评论。
 
 ## 如何复测
 

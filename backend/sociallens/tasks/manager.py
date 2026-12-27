@@ -21,6 +21,7 @@ from ..platforms.base import Capability
 from ..platforms.registry import PlatformRegistry
 from ..storage.db import Database
 from ..ws.hub import ExtensionHub
+from .evidence import ActionEvidence
 
 log = get_logger("task")
 
@@ -151,6 +152,7 @@ class TaskManager:
         self.hub = hub
         self.registry = registry
         self.db = db
+        self.evidence = ActionEvidence(db, registry)
         self.default_timeout_s = default_timeout_s
         self.pause_on_rate_limit_s = pause_on_rate_limit_s
         self.proxy = proxy
@@ -199,7 +201,7 @@ class TaskManager:
             "platform": task.platform,
             "at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
             "code": err.raw_code,
-            "message": err.message[:300],
+            "message": err.code.value if task._verification else err.message[:300],
             "action": task.action,
             "strategy": task.strategy,
             "page_load": self._is_page_load(task),
@@ -240,7 +242,21 @@ class TaskManager:
     def list(self, platform: str | None, status: str | None, limit: int = 100, action: str | None = None, trim: bool = False) -> list[Task]:
         return self.db.list_tasks(platform, status, limit, action=action, trim=trim)
 
-    async def submit(self, platform: str, action: str, params: dict[str, Any], timeout_s: float | None = None, parse: bool = True) -> Task:
+    async def submit(self, platform: str, action: str, params: dict[str, Any], timeout_s: float | None = None, parse: bool = True, *, verification: bool = False) -> Task:
+        # Capture the original cursor before an adapter replaces it with tab-specific parameters.
+        read = None if verification else self.evidence.begin(platform, action, params, parse)
+        try:
+            task = await self._submit(platform, action, params, timeout_s, parse, verification)
+        except SocialLensError as error:
+            try:
+                self.evidence.failure(read, error.code.value)
+            except Exception:
+                log.exception("could not store action check", platform=platform, action=action)
+            raise
+        self.evidence.queued(task, read)
+        return task
+
+    async def _submit(self, platform: str, action: str, params: dict[str, Any], timeout_s: float | None, parse: bool, verification: bool) -> Task:
         adapter = self.registry.get(platform)
         if adapter is None:
             raise SocialLensError(ErrorCode.UNKNOWN_PLATFORM, f"unknown platform: {platform}")
@@ -263,6 +279,7 @@ class TaskManager:
             timeout_ms=timeout_ms,
             parse=parse,
         )
+        task._verification = verification
         self._tasks[task.id] = task
         self._done[task.id] = asyncio.Event()
         self.db.save_task(task)
@@ -270,9 +287,9 @@ class TaskManager:
         log.info("task queued", task_id=task.id, platform=platform, action=action)
         return task
 
-    async def run(self, platform: str, action: str, params: dict[str, Any], timeout_s: float | None = None, parse: bool = True) -> Task:
+    async def run(self, platform: str, action: str, params: dict[str, Any], timeout_s: float | None = None, parse: bool = True, *, verification: bool = False) -> Task:
         """Submit and wait for completion. Raises SocialLensError on failure."""
-        task = await self.submit(platform, action, params, timeout_s, parse)
+        task = await self.submit(platform, action, params, timeout_s, parse, verification=verification)
         wait_s = task.timeout_ms / 1000 + 5
         try:
             await asyncio.wait_for(self._done[task.id].wait(), timeout=wait_s)
@@ -510,7 +527,7 @@ class TaskManager:
                 else:
                     result = raw
             except Exception as e:  # noqa: BLE001
-                if self.traces is not None:
+                if self.traces is not None and not task._verification:
                     try:
                         self.traces.save(task.platform, task.action, "parse_error", task_id=task.id, error_code=ErrorCode.PARSE_ERROR.value, error_message=repr(e), raw=raw)
                     except Exception as te:  # noqa: BLE001
@@ -533,7 +550,7 @@ class TaskManager:
                     q.pause_reason = e.code
                 log.warning("platform queue paused", platform=task.platform, reason=e.code, seconds=self.pause_on_rate_limit_s)
             self._finish(task, TaskStatus.FAILED, error=e.to_dict())
-            log.warning("task failed", task_id=task.id, code=e.raw_code, message=e.message)
+            log.warning("task failed", task_id=task.id, code=e.code.value, message=None if task._verification else e.message)
         finally:
             q.running = None
 
@@ -543,6 +560,14 @@ class TaskManager:
         task.error = error
         task.touch()
         self.db.save_task(task)
+        try:
+            self.evidence.finish(task)
+        except Exception:
+            # Observability must not change the result of a completed platform task.
+            log.exception("could not store action check", platform=task.platform, action=task.action)
         ev = self._done.get(task.id)
         if ev:
             ev.set()
+        if task._verification:
+            self._tasks.pop(task.id, None)
+            self._done.pop(task.id, None)

@@ -1,0 +1,33 @@
+{
+  "url": "https://example.invalid/detail",
+  "body": {
+    "status_code": 0,
+    "aweme_detail": {
+      "aweme_id": "7400100000000000001",
+      "desc": "示例视频",
+      "create_time": 1781000000,
+      "author": {
+        "sec_uid": "MS4wLjAB-example",
+        "nickname": "测试用户"
+      },
+      "statistics": {
+        "digg_count": 5,
+        "comment_count": 20
+      },
+      "video": {
+        "play_addr": {
+          "url_list": [
+            "https://example.invalid/demo.mp4"
+          ],
+          "width": 640,
+          "height": 480
+        },
+        "cover": {
+          "url_list": [
+            "https://example.invalid/demo.jpg"
+          ]
+        }
+      }
+    }
+  }
+}

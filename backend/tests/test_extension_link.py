@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+import json
+from pathlib import Path
+import tomllib
 
+from sociallens import __version__
 from sociallens.config import Settings
 
 EXT_ORIGIN = f"chrome-extension://{Settings().extension_id}"
@@ -295,3 +299,22 @@ def test_status_reports_extension_version_and_action_warnings(client):
         assert "missing_actions" in codes
         ma = next(w for w in warnings if w["code"] == "missing_actions")
         assert "bilibili" in ma["missing"] and "search_posts" in ma["missing"]["bilibili"]
+
+
+def test_release_versions_match_and_source_install_does_not_link_to_missing_zip(client):
+    root = Path(__file__).resolve().parents[2]
+    project = tomllib.loads((root / "backend/pyproject.toml").read_text(encoding="utf-8"))
+    assert project["project"]["version"] == __version__
+    for name in ("manifest.json", "package.json"):
+        assert json.loads((root / "extension" / name).read_text(encoding="utf-8"))["version"] == __version__
+    assert client.get("/api/v1/status").json()["data"]["extension"]["download_url"] is None
+
+
+def test_same_version_but_missing_action_gets_actionable_warning(client):
+    with _open(client) as ws:
+        _auth(ws, version=__version__, actions={"bilibili": ["get_post"]})
+        ext = client.get("/api/v1/status").json()["data"]["extension"]
+        assert [w["code"] for w in ext["warnings"]] == ["missing_actions"]
+        warning = ext["warnings"][0]
+        assert "get_transcript" in warning["missing"]["bilibili"]
+        assert warning["backend_version"] == __version__ == warning["extension_version"]

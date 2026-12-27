@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import datetime as dt
 import json
 import sqlite3
 import threading
@@ -22,6 +23,13 @@ CREATE TABLE IF NOT EXISTS tasks (
     body TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_tasks_platform_status ON tasks(platform, status);
+CREATE TABLE IF NOT EXISTS action_evidence (
+    platform TEXT NOT NULL, action TEXT NOT NULL, stage TEXT NOT NULL,
+    state TEXT NOT NULL, code TEXT, checked_at TEXT NOT NULL, version TEXT NOT NULL,
+    items INTEGER, readable INTEGER, new_items INTEGER,
+    last_ok_at TEXT, last_ok_version TEXT,
+    PRIMARY KEY(platform, action, stage)
+);
 CREATE TABLE IF NOT EXISTS items (
     kind TEXT NOT NULL,          -- posts | users | comments
     platform TEXT NOT NULL,
@@ -30,6 +38,29 @@ CREATE TABLE IF NOT EXISTS items (
     body TEXT NOT NULL,
     PRIMARY KEY (kind, platform, id)
 );
+-- Explicit saves survive cache pruning. Never store an item's raw payload here.
+CREATE TABLE IF NOT EXISTS library_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kind TEXT NOT NULL, platform TEXT NOT NULL, post_id TEXT NOT NULL, source_id TEXT NOT NULL,
+    url TEXT, title TEXT NOT NULL, content TEXT NOT NULL, note TEXT NOT NULL, tags TEXT NOT NULL,
+    created_at TEXT NOT NULL, updated_at TEXT NOT NULL,
+    UNIQUE(kind, platform, post_id, source_id)
+);
+CREATE INDEX IF NOT EXISTS idx_library_updated ON library_items(updated_at DESC, id DESC);
+CREATE TABLE IF NOT EXISTS tracked_accounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    platform TEXT NOT NULL, user_id TEXT NOT NULL, label TEXT NOT NULL, url TEXT, navigation_token TEXT,
+    interval_hours INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, next_check TEXT,
+    last_checked TEXT, last_success TEXT, last_error TEXT, UNIQUE(platform, user_id)
+);
+CREATE TABLE IF NOT EXISTS tracked_posts (
+    account_id INTEGER NOT NULL, post_id TEXT NOT NULL, metrics TEXT NOT NULL, seen_at TEXT NOT NULL,
+    PRIMARY KEY(account_id, post_id)
+);
+CREATE TABLE IF NOT EXISTS tracking_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, account_id INTEGER NOT NULL, body TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_tracking_runs ON tracking_runs(account_id, id DESC);
 CREATE TABLE IF NOT EXISTS health (
     platform TEXT NOT NULL,
     checked_at TEXT NOT NULL,
@@ -55,7 +86,8 @@ CREATE TABLE IF NOT EXISTS queries (
     first_page INTEGER NOT NULL, -- 0 for cursor continuations
     task_id TEXT,
     params TEXT NOT NULL,
-    item_ids TEXT NOT NULL       -- JSON list, in result order
+    item_ids TEXT NOT NULL,      -- JSON list, in result order
+    item_metrics TEXT            -- JSON by result position. NULL only for legacy queries.
 );
 CREATE INDEX IF NOT EXISTS idx_queries_at ON queries(at);
 CREATE TABLE IF NOT EXISTS item_snapshots (
@@ -117,6 +149,13 @@ def _extract_index_fields(kind: str, it: dict) -> tuple[str | None, str | None, 
     return aid, aname or None, pub, likes, str(it.get("title") or ""), str(it.get("content") or ""), tags
 
 
+def _metrics(item: dict, *, comment: bool = False) -> dict:
+    if comment:
+        return {"likes": item["likes"]} if item.get("likes") is not None else {}
+    data = item.get("metrics")
+    return {k: v for k, v in data.items() if v is not None} if isinstance(data, dict) else {}
+
+
 def _escape_like(s: str) -> str:
     return s.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
@@ -136,6 +175,10 @@ class Database:
         self.conn.execute("PRAGMA synchronous=NORMAL")
         self.conn.execute("PRAGMA busy_timeout=5000")
         self.conn.executescript(SCHEMA)
+        with self.conn:
+            self.conn.execute("BEGIN IMMEDIATE")
+            if "item_metrics" not in {r["name"] for r in self.conn.execute("PRAGMA table_info(queries)")}:
+                self.conn.execute("ALTER TABLE queries ADD COLUMN item_metrics TEXT")
         n_items = self.conn.execute("SELECT COUNT(*) FROM items").fetchone()[0]
         n_idx = self.conn.execute("SELECT COUNT(*) FROM item_index").fetchone()[0]
         n_fts = self.conn.execute("SELECT COUNT(*) FROM items_fts").fetchone()[0]
@@ -184,6 +227,8 @@ class Database:
             self.conn.close()
 
     def save_task(self, task: Task) -> None:
+        if task._verification:
+            return
         with self.lock:
             self.conn.execute(
                 """INSERT INTO tasks(id, platform, action, status, created_at, updated_at, body)
@@ -242,10 +287,26 @@ class Database:
 
     # ---- normalized items cache -------------------------------------------
 
-    def upsert_items(self, kind: str, platform: str, items: list[dict]) -> int:
-        from datetime import datetime, timezone
+    def _history_time(self) -> dt.datetime:
+        """Order queries and snapshots even when successive UTC reads are identical.
 
-        now = datetime.now(timezone.utc).isoformat(timespec="microseconds")  # snapshots and queries must order within a second
+        Called inside a write transaction. Both lookups use the tail of the rowid
+        index, so this also works after a restart or with a second connection.
+        """
+        now = dt.datetime.now(dt.timezone.utc)
+        previous = self.conn.execute(
+            """SELECT (SELECT at FROM item_snapshots ORDER BY rowid DESC LIMIT 1),
+                      (SELECT at FROM queries ORDER BY id DESC LIMIT 1)"""
+        ).fetchone()
+        for stamp in previous:
+            if stamp:
+                last = dt.datetime.fromisoformat(stamp)
+                if now <= last:
+                    now = last + dt.timedelta(microseconds=1)
+        return now
+
+    def upsert_items(self, kind: str, platform: str, items: list[dict]) -> int:
+        now = dt.datetime.now(dt.timezone.utc).isoformat(timespec="microseconds")
         rows = [(kind, platform, str(it["id"]), now, self._dumps(it)) for it in items if isinstance(it, dict) and it.get("id")]
         if not rows:
             return 0
@@ -262,12 +323,9 @@ class Database:
             fts_rows.append((kind, platform, iid, title, content, aname or "", tags))
         metric_entries: list[tuple[str, dict]] = []
         for it in items:
-            if not (isinstance(it, dict) and it.get("id") and isinstance(it.get("metrics"), dict)):
-                continue
-            metrics = {k: v for k, v in it["metrics"].items() if v is not None}
-            if metrics:
+            if isinstance(it, dict) and it.get("id") and (metrics := _metrics(it)):
                 metric_entries.append((str(it["id"]), metrics))
-        with self.lock:
+        with self.lock, self.conn:
             self.conn.executemany(
                 """INSERT INTO items(kind, platform, id, updated_at, body) VALUES(?,?,?,?,?)
                    ON CONFLICT(kind, platform, id) DO UPDATE SET updated_at=excluded.updated_at, body=excluded.body""",
@@ -307,13 +365,18 @@ class Database:
                     ).fetchall()
                     for sr in snap_rows:
                         latest[sr["id"]] = json.loads(sr["metrics"])
+                at = self._history_time()
+                recorded = set()
                 for iid, metrics in metric_entries:
                     if latest.get(iid) != metrics:
-                        snaps.append((kind, platform, iid, now, json.dumps(metrics, ensure_ascii=False)))
+                        # One response can contain multiple versions of the same post.
+                        if iid in recorded:
+                            at += dt.timedelta(microseconds=1)
+                        recorded.add(iid)
+                        snaps.append((kind, platform, iid, at.isoformat(timespec="microseconds"), json.dumps(metrics, ensure_ascii=False)))
                         latest[iid] = metrics
             if snaps:
                 self.conn.executemany("INSERT INTO item_snapshots(kind, platform, id, at, metrics) VALUES(?,?,?,?,?)", snaps)
-            self.conn.commit()
         return len(rows)
 
     # ---- query history ------------------------------------------------------
@@ -326,16 +389,22 @@ class Database:
         return ""
 
     def save_query(self, platform: str, action: str, params: dict, kind: str, items: list[dict], *, source: str = "api", task_id: str | None = None, first_page: bool = True) -> int:
-        from datetime import datetime, timezone
-
         clean = {k: v for k, v in params.items() if not str(k).startswith("_") and v is not None}
-        ids = [str(it["id"]) for it in items if isinstance(it, dict) and it.get("id")]
-        with self.lock:
+        results = [it for it in items if isinstance(it, dict) and it.get("id")]
+        ids = [str(it["id"]) for it in results]
+        # A refresh may already have overwritten the cache, and one result can
+        # contain the same ID twice. Bind the numbers to the original positions.
+        observed = {str(pos): m for pos, item in enumerate(results) if (m := _metrics(item, comment=kind == "comments"))}
+        with self.lock, self.conn:
+            if not self.conn.in_transaction:
+                self.conn.execute("BEGIN IMMEDIATE")
+            at = self._history_time().isoformat(timespec="microseconds")
             cur = self.conn.execute(
-                "INSERT INTO queries(at, platform, action, key, kind, source, first_page, task_id, params, item_ids) VALUES(?,?,?,?,?,?,?,?,?,?)",
-                (datetime.now(timezone.utc).isoformat(timespec="microseconds"), platform, action, self.query_key(clean), kind, source, 1 if first_page else 0, task_id, json.dumps(clean, ensure_ascii=False), json.dumps(ids)),
+                """INSERT INTO queries(at, platform, action, key, kind, source, first_page, task_id, params, item_ids, item_metrics)
+                   VALUES(?,?,?,?,?,?,?,?,?,?,?)""",
+                (at, platform, action, self.query_key(clean), kind, source, int(first_page), task_id,
+                 json.dumps(clean, ensure_ascii=False), json.dumps(ids), self._dumps(observed)),
             )
-            self.conn.commit()
             return int(cur.lastrowid)
 
     @staticmethod
@@ -344,7 +413,8 @@ class Database:
         return {"id": r["id"], "at": r["at"], "platform": r["platform"], "action": r["action"], "key": r["key"], "kind": r["kind"], "source": r["source"], "first_page": bool(r["first_page"]), "task_id": r["task_id"], "params": json.loads(r["params"]), "count": len(ids)}
 
     def list_queries(self, platform: str | None = None, action: str | None = None, q: str | None = None, limit: int = 100, all_pages: bool = False) -> list[dict]:
-        sql, clauses, args = "SELECT * FROM queries", [], []
+        sql = "SELECT id, at, platform, action, key, kind, source, first_page, task_id, params, item_ids FROM queries"
+        clauses, args = [], []
         if not all_pages:
             clauses.append("first_page=1")
         if platform:
@@ -365,14 +435,14 @@ class Database:
         return [self._query_row(r) for r in rows]
 
     def get_query(self, query_id: int) -> dict | None:
-        """The query plus its items as they are cached now, each with `metrics_then` (the newest
-        snapshot at or before the query) so old results still show the numbers of that day."""
+        """Return the latest items with the metrics observed in the original response."""
         with self.lock:
             r = self.conn.execute("SELECT * FROM queries WHERE id=?", (query_id,)).fetchone()
             if r is None:
                 return None
             out = self._query_row(r)
             item_ids = json.loads(r["item_ids"])
+            observed = json.loads(r["item_metrics"]) if r["item_metrics"] is not None else None
             unique_ids = list(dict.fromkeys(item_ids))
             bodies: dict[str, dict] = {}
             snaps: dict[str, dict] = {}
@@ -384,17 +454,26 @@ class Database:
                     (out["kind"], out["platform"], *chunk),
                 ).fetchall():
                     bodies[br["id"]] = json.loads(br["body"])
+                if observed is not None:
+                    continue
+                # Old queries only recorded a time. Two changes on that same
+                # clock tick cannot reliably be ordered relative to the query.
                 for sr in self.conn.execute(
-                    f"""SELECT id, metrics FROM (
+                    f"""SELECT id, metrics, prior_at FROM (
                             SELECT id, metrics,
+                                   LEAD(at) OVER (PARTITION BY id ORDER BY at DESC, rowid DESC) AS prior_at,
                                    ROW_NUMBER() OVER (PARTITION BY id ORDER BY at DESC, rowid DESC) AS rn
                             FROM item_snapshots
                             WHERE kind=? AND platform=? AND at<=? AND id IN ({placeholders})
                         ) WHERE rn = 1""",
                     (out["kind"], out["platform"], out["at"], *chunk),
                 ).fetchall():
-                    snaps[sr["id"]] = json.loads(sr["metrics"])
-        out["items"] = [{**bodies[iid], "metrics_then": snaps.get(iid)} for iid in item_ids if iid in bodies]
+                    if sr["prior_at"] != out["at"]:
+                        snaps[sr["id"]] = json.loads(sr["metrics"])
+        out["items"] = [
+            {**bodies[iid], "metrics_then": observed.get(str(pos)) if observed is not None else snaps.get(iid)}
+            for pos, iid in enumerate(item_ids) if iid in bodies
+        ]
         return out
 
     def item_history(self, kind: str, platform: str, item_id: str, limit: int = 200) -> list[dict]:

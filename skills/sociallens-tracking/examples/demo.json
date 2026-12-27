@@ -1,0 +1,96 @@
+{
+  "id": 12,
+  "platform": "bilibili",
+  "label": "示例剪辑号",
+  "last_checked": "2026-06-03T10:00:00+00:00",
+  "last_success": "2026-06-02T10:00:00+00:00",
+  "last_error": "captcha_required",
+  "runs": [
+    {
+      "checked_at": "2026-06-03T10:00:00+00:00",
+      "error": "captcha_required",
+      "baseline": false,
+      "has_more": false,
+      "count": 0,
+      "new": 0,
+      "changed": 0,
+      "items": []
+    },
+    {
+      "checked_at": "2026-06-02T10:00:00+00:00",
+      "error": null,
+      "baseline": false,
+      "has_more": true,
+      "count": 2,
+      "new": 1,
+      "changed": 1,
+      "items": [
+        {
+          "id": "demo-b1",
+          "title": "字幕导出入门",
+          "url": null,
+          "publish_time": "2026-05-30T09:30:00+00:00",
+          "metrics": {
+            "likes": 128,
+            "views": 990
+          },
+          "state": "changed",
+          "delta": {
+            "likes": 8,
+            "views": -10
+          },
+          "previous_at": "2026-06-01T10:00:00+00:00"
+        },
+        {
+          "id": "demo-b3",
+          "title": "格式选择",
+          "url": null,
+          "publish_time": "2026-04-23T09:30:00+00:00",
+          "metrics": {
+            "likes": 15
+          },
+          "state": "new",
+          "delta": {},
+          "previous_at": null
+        }
+      ]
+    },
+    {
+      "checked_at": "2026-06-01T10:00:00+00:00",
+      "error": null,
+      "baseline": true,
+      "has_more": true,
+      "count": 2,
+      "new": 0,
+      "changed": 0,
+      "items": [
+        {
+          "id": "demo-b1",
+          "title": "字幕导出入门",
+          "url": null,
+          "publish_time": "2026-05-30T09:30:00+00:00",
+          "metrics": {
+            "likes": 120,
+            "comments": 9,
+            "views": 1000
+          },
+          "state": "baseline",
+          "delta": {},
+          "previous_at": null
+        },
+        {
+          "id": "demo-b2",
+          "title": "录音基础",
+          "url": null,
+          "publish_time": "2026-05-29T09:30:00+00:00",
+          "metrics": {
+            "likes": 40
+          },
+          "state": "baseline",
+          "delta": {},
+          "previous_at": null
+        }
+      ]
+    }
+  ]
+}

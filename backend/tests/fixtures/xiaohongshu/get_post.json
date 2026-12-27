@@ -1,0 +1,24 @@
+{
+  "note_id": "123456789012345678901234",
+  "detail": {
+    "note": {
+      "noteId": "123456789012345678901234",
+      "type": "normal",
+      "title": "示例笔记",
+      "user": {
+        "user_id": "account-a",
+        "nickname": "测试作者"
+      },
+      "time": 1781000000000,
+      "imageList": [
+        {
+          "urlDefault": "https://example.invalid/demo.jpg"
+        }
+      ],
+      "interactInfo": {
+        "likedCount": "5",
+        "commentCount": "10"
+      }
+    }
+  }
+}

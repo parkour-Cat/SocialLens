@@ -25,7 +25,8 @@ async def list_queries(
 
 @router.get("/queries/{query_id}")
 async def get_query(request: Request, query_id: int):
-    """One past query with its items as cached now, each carrying metrics_then: the newest metric snapshot at or before that query, so an old search still shows the counts of that day next to today's."""
+    """Current cached items with metrics_then from the original response. For older queries this
+    uses the latest snapshot up to the query time. Missing or ambiguous numbers are null."""
     row = state(request).db.get_query(query_id)
     if row is None:
         raise SocialLensError(ErrorCode.NOT_FOUND, f"query {query_id} not found")

@@ -12,9 +12,26 @@ import { instagram } from "./instagram";
 import { linkedin } from "./linkedin";
 import { toutiao } from "./toutiao";
 import { xiaohongshu } from "./xiaohongshu";
+// scaffold:imports
 import { hostMatches, type PlatformDef } from "./types";
 
-export const platforms: PlatformDef[] = [bilibili, xiaohongshu, douyin, weixinMp, kuaishou, weixinChannels, youtube, x, reddit, zhihu, tiktok, instagram, linkedin, toutiao];
+export const platforms: PlatformDef[] = [
+  bilibili,
+  xiaohongshu,
+  douyin,
+  weixinMp,
+  kuaishou,
+  weixinChannels,
+  youtube,
+  x,
+  reddit,
+  zhihu,
+  tiktok,
+  instagram,
+  linkedin,
+  toutiao,
+  // scaffold:sites
+];
 
 export function platformById(id: string): PlatformDef | undefined {
   return platforms.find((p) => p.id === id);

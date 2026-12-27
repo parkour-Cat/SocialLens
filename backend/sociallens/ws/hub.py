@@ -19,7 +19,7 @@ Protocol (JSON, every message has `type`):
                                                         actions = {platform: [page action names this build implements]}
     task.result    { id, ok, payload | error: {code, message} }
     capture        { platform, url, method, status, body, ts, task_id? }
-    tab.state      { platform, logged_in, tab_ids }
+    tab.state      { platform, logged_in, login_required?, tab_ids }
     pong           { ts }
     log            { level, msg, ... }               mirrored into backend logs
 """
@@ -142,6 +142,8 @@ class ExtensionHub:
                     out.append({
                         "code": "missing_actions",
                         "conn": conn.id,
+                        "extension_version": conn.version,
+                        "backend_version": self._backend_version,
                         "missing": missing,
                         "hint": f"Extension {conn.id} is missing actions required by this backend; rebuild and reload it in chrome://extensions.",
                     })
@@ -167,8 +169,9 @@ class ExtensionHub:
         out: dict[str, dict[str, Any]] = {}
         for c in self._conns.values():
             for platform, st in c.tab_states.items():
-                agg = out.setdefault(platform, {"logged_in": False, "tab_ids": []})
+                agg = out.setdefault(platform, {"logged_in": False, "login_required": True, "tab_ids": []})
                 agg["logged_in"] = agg["logged_in"] or bool(st.get("logged_in"))
+                agg["login_required"] = agg["login_required"] and st.get("login_required") is not False
                 agg["tab_ids"] = sorted(set(agg["tab_ids"]) | set(st.get("tab_ids") or []))
         return out
 
@@ -227,7 +230,8 @@ class ExtensionHub:
         log.info("extension connected", conn=conn.id, extension_version=conn.version, auth=conn.auth_method, instances=len(self._conns))
 
         try:
-            await conn.send({"type": "hello", "heartbeat_s": self._heartbeat_s, "backend_version": self._backend_version})
+            await conn.send({"type": "hello", "heartbeat_s": self._heartbeat_s, "backend_version": self._backend_version,
+                             "connection_id": conn.id})
             for platform in self.recording:
                 await conn.send({"type": "record.set", "platform": platform, "enabled": True})
             conn.heartbeat_task = asyncio.create_task(self._heartbeat_loop(conn))
@@ -307,6 +311,7 @@ class ExtensionHub:
             if platform:
                 conn.tab_states[platform] = {
                     "logged_in": bool(msg.get("logged_in")),
+                    "login_required": msg.get("login_required") is not False,
                     "tab_ids": list(msg.get("tab_ids") or []),
                 }
         elif mtype == "capture":

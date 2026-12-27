@@ -1,0 +1,22 @@
+{
+  "url": "https://example.invalid/comments",
+  "_tab": 1,
+  "body": {
+    "status_code": 0,
+    "total": 20,
+    "has_more": 0,
+    "comments": [
+      {
+        "aweme_id": "101",
+        "cid": "203",
+        "text": "可以换成横屏吗？",
+        "digg_count": 3,
+        "create_time": 1781000120,
+        "user": {
+          "uid": "3",
+          "nickname": "测试用户"
+        }
+      }
+    ]
+  }
+}

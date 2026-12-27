@@ -7,6 +7,8 @@ import json
 import sys
 from pathlib import Path
 
+import pytest
+
 from sociallens.platforms.douyin import parsers as dp
 from sociallens.platforms.x import parsers as xp
 from sociallens.platforms.xiaohongshu import parsers as hp
@@ -42,6 +44,49 @@ def _scrub(mod, platform: str, payload: dict) -> tuple[dict, str]:
 def test_core_platforms_have_scrub_rules():
     mod = _load_scrub()
     assert {"bilibili", "xiaohongshu", "douyin", "youtube", "x", "zhihu"} <= set(mod.RULES)
+
+
+def test_structure_export_uses_no_recorded_values_or_dynamic_keys():
+    mod = _load_scrub()
+    private = {"data": {"author": {"name": "Private User", "id": 12345678},
+                        "private-user-key": "sensitive text", "url": "https://example.org/private?key=abc",
+                        "cookie": "sensitive text", "comments": [{"text": "private"}] * 30}}
+    shape = mod.structure(private)
+    assert shape["data"]["author"]["id"] == "int"
+    assert shape["data"]["comments"] == [{"text": "str"}]
+    assert not any(s in json.dumps(shape).lower() for s in ("private", "12345678", "cookie", "sensitive", "abc"))
+
+
+def test_scrub_stages_output_without_removing_other_files(tmp_path, monkeypatch):
+    mod = _load_scrub()
+    monkeypatch.setattr(mod, "RAW", tmp_path / "raw")
+    monkeypatch.setattr(mod, "OUT", tmp_path / "review")
+    source, dest = mod.RAW / "bilibili", mod.OUT / "bilibili"
+    source.mkdir(parents=True)
+    dest.mkdir(parents=True)
+    (dest / "keep.json").write_text("untouched")
+    (source / "get_user.json").write_text('{"mid":123456789, "uname":"Example", "cookie":"secret"}')
+    monkeypatch.setattr(sys, "argv", ["scrub_fixtures.py", "bilibili"])
+    mod.main()
+    result = (dest / "get_user.json").read_text(encoding="utf-8")
+    assert (dest / "keep.json").read_text() == "untouched"
+    assert not any(s in result for s in ("Example", "cookie", "secret", "123456789"))
+    (source / "get_user.json").write_text('{"unmapped":"Bearer secret"}')
+    with pytest.raises(SystemExit, match="refusing"):
+        mod.main()
+    assert (dest / "get_user.json").read_text(encoding="utf-8") == result
+
+
+def test_scrub_removes_telemetry_and_rewrites_numeric_id_copies():
+    mod = _load_scrub()
+    payload = {"user": {"uid": "123456789"}, "other": [123456789, 1, True]}
+    result, _ = _scrub(mod, "douyin", payload)
+    assert result["other"] == [int(result["user"]["uid"]), 1, True]
+    payload = {"feedbackToken": "secret", "clickTrackingParams": "private",
+               "continuationCommand": {"token": "real-continuation"}}
+    result, dumped = _scrub(mod, "youtube", payload)
+    assert result["continuationCommand"]["token"]
+    assert not any(t in dumped for t in ("secret", "private", "real-continuation"))
 
 
 def test_scrub_bilibili_roundtrip():

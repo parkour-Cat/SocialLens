@@ -25,6 +25,8 @@ class TaskStatus(StrEnum):
 
 
 class Task(BaseModel):
+    # Manual checks share the normal queue, but keep inputs/results out of history and traces.
+    _verification: bool = False
     id: str = Field(default_factory=new_task_id)
     platform: str
     action: str
@@ -42,4 +44,6 @@ class Task(BaseModel):
         self.updated_at = _now()
 
     def public(self) -> dict[str, Any]:
+        if self._verification:
+            return self.model_dump(exclude={"params", "result", "error"})
         return self.model_dump()

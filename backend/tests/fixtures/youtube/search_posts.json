@@ -1,0 +1,34 @@
+{
+  "ssr": true,
+  "_tab": 1,
+  "data": {
+    "items": [
+      {
+        "videoRenderer": {
+          "videoId": "example0001",
+          "title": {
+            "simpleText": "Example"
+          },
+          "ownerText": {
+            "runs": [
+              {
+                "text": "Creator"
+              }
+            ]
+          },
+          "viewCountText": {
+            "simpleText": "123 views"
+          },
+          "thumbnail": {
+            "thumbnails": [
+              {
+                "url": "https://example.invalid/demo.jpg",
+                "width": 480
+              }
+            ]
+          }
+        }
+      }
+    ]
+  }
+}

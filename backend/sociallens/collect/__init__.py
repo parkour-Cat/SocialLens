@@ -5,7 +5,7 @@ per-platform interval and page-load budget apply; a failure after N pages keeps 
 
 Task.action = "collect"; task.result while running / when done:
   {"action", "params", "limit", "max_pages", "items": [...], "count", "total", "pages", "complete",
-   "stopped_by": "limit" | "no_more" | "max_pages" | "error" | null, "error": {...} | null, "kind"}
+   "pagination_exhausted", "count_comparison", "stopped_by", "error": {...} | null, "kind"}
 """
 
 from __future__ import annotations
@@ -16,26 +16,29 @@ from typing import Any
 from ..logging_setup import get_logger
 from ..models.errors import ErrorCode, SocialLensError
 from ..models.task import Task, TaskStatus
+from ..platforms.base import LIST_ACTIONS
 from ..platforms.registry import PlatformRegistry
 from ..storage.db import Database
 from ..tasks.manager import TaskManager
 
 log = get_logger("collect")
 
-LIST_ACTIONS: dict[str, str | None] = {
-    # action -> cache kind (None: not cached, e.g. trending topics)
-    "search_posts": "posts",
-    "search_users": "users",
-    "get_comments": "comments",
-    "get_replies": "comments",
-    "get_user_posts": "posts",
-    "get_feed": "posts",
-    "get_trending": "posts",
-}
 DEFAULT_LIMIT = 100
 MAX_LIMIT = 1000
 DEFAULT_MAX_PAGES = 20
 MAX_PAGES_CAP = 100
+
+
+def compare_count(count: int, post_total: int | None, list_total: int | None) -> str:
+    totals = {n for n in (post_total, list_total) if type(n) is int and n >= 0}
+    if not totals:
+        return "unknown"
+    if len(totals) > 1:
+        return "conflicting_totals"
+    total = totals.pop()
+    if count == total:
+        return "matches_reported"
+    return "below_reported" if count < total else "above_reported"
 
 
 class CollectManager:
@@ -55,6 +58,7 @@ class CollectManager:
         *,
         stop_at_cached: bool = False,
         since_time: str | None = None,
+        post_total: int | None = None,
     ) -> Task:
         adapter = self.registry.get(platform)
         if adapter is None:
@@ -81,7 +85,10 @@ class CollectManager:
             "items": [],
             "count": 0,
             "total": None,
+            "post_total": post_total,
             "pages": 0,
+            "pagination_exhausted": False,
+            "count_comparison": "unknown",
             "complete": False,
             "stopped_by": None,
             "error": None,
@@ -162,14 +169,24 @@ class CollectManager:
                 cursor = data.get("cursor")
                 if r["count"] >= r["limit"]:
                     r["stopped_by"] = "limit"
-                elif not cursor or not page_items:
-                    r["stopped_by"], r["complete"] = "no_more", True
+                elif not cursor:
+                    r["stopped_by"] = "no_more"
+                    r["pagination_exhausted"] = True
+                elif not page_items:
+                    r["stopped_by"] = "empty_page"
                 elif r["pages"] >= r["max_pages"]:
                     r["stopped_by"] = "max_pages"
                 elif stop_at_cached and (cached_streak >= 3 or (page_cached > 0 and page_added == 0)):
                     r["stopped_by"] = "cached"
                 elif since_time and (older_streak >= 3 or (page_older > 0 and page_added == 0)):
                     r["stopped_by"] = "since_time"
+                # A site may stop returning pages after a small visible sample.
+                # Even matching totals do not establish that all replies were expanded.
+                r["count_comparison"] = compare_count(r["count"], r["post_total"], r["total"])
+                r["complete"] = bool(
+                    r["pagination_exhausted"] and r["count_comparison"] == "matches_reported"
+                    and not r["skipped_cached"] and not r["skipped_older"]
+                )
                 self.tasks.save(task)
                 if r["stopped_by"]:
                     break
@@ -179,10 +196,12 @@ class CollectManager:
             self.tasks.finish(task, TaskStatus.DONE, result=r)
             log.info("collect finished", task_id=task.id, platform=platform, action=action, count=r["count"], pages=r["pages"], stopped_by=r["stopped_by"])
         except asyncio.CancelledError:
+            r["complete"] = False
             r["stopped_by"] = "cancelled"
             self._cache(platform, r)
             self.tasks.finish(task, TaskStatus.CANCELLED, result=r, error={"code": "cancelled", "message": "cancelled by client"})
         except SocialLensError as e:
+            r["complete"] = False
             # Keep what was collected: the task is done with a partial result, the error is in it.
             r["stopped_by"], r["error"] = "error", e.to_dict()
             self._cache(platform, r)
@@ -192,6 +211,7 @@ class CollectManager:
                 self.tasks.finish(task, TaskStatus.FAILED, result=r, error=e.to_dict())
             log.warning("collect stopped by error", task_id=task.id, page=r["pages"] + 1, code=e.raw_code, message=e.message, kept=r["count"])
         except Exception as e:  # noqa: BLE001
+            r["complete"] = False
             r["stopped_by"], r["error"] = "error", {"code": ErrorCode.INTERNAL, "message": repr(e)}
             self.tasks.finish(task, TaskStatus.FAILED if not r["items"] else TaskStatus.DONE, result=r, error=None if r["items"] else r["error"])
             log.error("collect crashed", task_id=task.id, error=repr(e))

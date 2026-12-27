@@ -6,6 +6,7 @@ import { pagePlatformActions } from "../page/platforms/catalog";
 import { log, setVerbose } from "../shared/log";
 import type { BackendToExt, ExtToBackend } from "../shared/messages";
 import { VERSION } from "./env";
+import { inspectAddress } from "./inspect";
 
 export const DEFAULT_BACKEND = "ws://127.0.0.1:17800/ws/extension";
 const RECONNECT_MAX_MS = 30_000;
@@ -33,6 +34,8 @@ export async function loadConfig(): Promise<Config> {
 
 let ws: WebSocket | null = null;
 let connected = false;
+let rejected = false;
+let connectionId: string | undefined;
 let backendVersion: string | null = null;
 let lastError: string | null = null;
 let reconnectDelay = 1000;
@@ -52,8 +55,8 @@ export function onBackendClosed(handler: () => void): void {
   onClosed = handler;
 }
 
-export function linkState(): { connected: boolean; backendVersion: string | null; lastError: string | null; config: Config | null } {
-  return { connected, backendVersion, lastError, config: currentConfig };
+export function linkState() {
+  return { connected, connectionId, rejected, backendVersion, lastError, config: currentConfig };
 }
 
 export function wsSend(msg: ExtToBackend): void {
@@ -84,7 +87,7 @@ async function doConnect(): Promise<void> {
   // No token is needed in the normal case: the backend recognises this extension by the
   // Origin header (chrome-extension://<fixed id>). A token is only a fallback.
   currentConfig = await loadConfig();
-  log.info("connecting", currentConfig.backendUrl);
+  log.info("connecting to the configured service");
   let socket: WebSocket;
   try {
     socket = new WebSocket(currentConfig.backendUrl);
@@ -107,8 +110,13 @@ async function doConnect(): Promise<void> {
       return;
     }
     if (msg.type === "hello") {
+      if (typeof msg.backend_version !== "string" || !msg.backend_version) return;
       connected = true;
+      rejected = false;
+      connectionId = msg.connection_id;
       backendVersion = msg.backend_version;
+      const port = currentConfig && inspectAddress(currentConfig.backendUrl).port;
+      if (port) void chrome.storage.local.set({ lastConnectedPort: port }).catch(() => {});
       lastError = null;
       reconnectDelay = 1000;
       log.info("connected to backend", msg.backend_version);
@@ -123,6 +131,8 @@ async function doConnect(): Promise<void> {
     ws = null;
     const wasConnected = connected;
     connected = false;
+    connectionId = undefined;
+    rejected = ev.code === 4003;
     backendVersion = null;
     if (ev.code === 4003) lastError = "backend rejected this extension (unexpected extension id and no valid token)";
     else if (ev.code !== 1000) lastError = ev.reason || `closed (${ev.code})`;
@@ -142,9 +152,18 @@ function scheduleReconnect(): void {
 }
 
 /** Drop the current socket and connect again now, with the backoff reset (config change, popup, dev hook). */
-export function reconnectNow(reason: string): Promise<void> {
+export async function reconnectNow(reason: string): Promise<void> {
   reconnectDelay = 1000;
-  if (ws) ws.close(1000, reason);
+  if (connecting) await connecting;
+  if (ws) {
+    ws.close(1000, reason);
+    ws = null;
+    if (connected) onClosed();
+  }
+  connected = false;
+  connectionId = undefined;
+  backendVersion = lastError = null;
+  rejected = false;
   return connect();
 }
 

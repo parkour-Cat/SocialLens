@@ -14,21 +14,37 @@
 
 在 Claude、Cursor 这类 AI 工具里说一句"分析一下这条视频的评论区"，它就能自己去 B 站、小红书、抖音、YouTube、X 等 14 个平台搜内容、翻评论、看主页，用的是你浏览器里已经登录的账号。你也可以在本地网页控制台里自己点着用，或者把它当成 REST 接口接进自己的脚本。不需要任何平台的 API key，账号凭证不会离开你的浏览器。
 
-<!-- 演示 GIF 放这里：在 Claude 里贴链接分析评论区的录屏 -->
+**首次使用**　[加载插件](#快速开始) → 点击“复制安装提示词” → 粘贴给这台电脑上的 Agent。连接后可以直接试“分析作品评论”。[安装与排查指南](INSTALL_AGENT.md) · [数据与权限说明](docs/extension-privacy.md)
 
 ![控制台：搜索页与详情抽屉](docs/assets/console-query.png)
 
 > 仅供个人使用：用你自己的账号，看你自己能看到的内容。项目不做验证码识别、风控绕过和登录自动化；遇到验证码只报错并暂停队列，等你手动处理。
 
+## 先试一项任务
+
+按[快速开始](#快速开始)连上本机服务。点击插件，选一个任务，再点「虚构演示」→「复制演示提示词」，粘贴给你的 Agent。五份样本随安装包提供，无需登录社媒账号，也无需先建收藏或添加追踪。试完切回「我的任务」，按提示提供自己的素材。
+
+| 想解决的问题 | 技能 | 使用自己的资料时 |
+| --- | --- | --- |
+| 这条视频里大家反复在问什么？ | [comment-insights](skills/comment-insights/SKILL.md) | 给作品链接、BV 号或已有评论摘要 |
+| 只拍一条，哪个问题值得先讲？ | [sociallens-topics](skills/sociallens-topics/SKILL.md) | 提供关键词和平台，确认后抽样，逐篇引用原话和反例 |
+| 这个账号最近发了什么，数据怎么变了？ | [sociallens-tracking](skills/sociallens-tracking/SKILL.md) | 只看已有追踪记录，区分首次看到的作品和实际发布时间 |
+| 收藏的字幕和笔记能证明这个说法吗？ | [sociallens-library](skills/sociallens-library/SKILL.md) | 只查已保存的资料，区分原文、批注和同源报告 |
+| 同一份素材怎么写成两版？ | [platform-drafts](skills/platform-drafts/SKILL.md) | 给素材和目标平台，先看草稿与待确认项，不自动发布 |
+
+Agent 接入后也可直接说“请用 SocialLens 的内置样本演示账号变化复盘”。工具 `get_skill_example()` 会列出五个技能，`get_skill_example(skill="sociallens-tracking")` 只返回虚构练习题和材料。服务未运行时，默认按需启动模式下也能读样本。
+
 ## 一句话分析评论区
 
-装好之后（见[快速开始](#快速开始)），把链接贴给 Claude 就行：
+[安装](#快速开始)后，可以直接在[创作研究](#创作研究)里粘贴链接，查看需求、争议和选题依据。使用 Claude 时，也可以这样问。
 
 ```
 分析一下这个视频的评论区，观众主要在聊什么 https://b23.tv/xxxxxxx
 ```
 
-App 分享短链（b23.tv、xhslink.com、v.douyin.com 等）、网页地址和 BV 号都可以。`comment_digest` 默认每篇最多读 200 条记录或 20 页，先到即停。需要更大样本可指定 `limit=500, max_pages=40`。摘要会生成统计并保留评论文字、点赞、时间、昵称等信息。使用云端模型时，客户端可能将这些内容发送给模型。
+App 分享短链（b23.tv、xhslink.com、v.douyin.com 等）、网页地址和 BV 号都可以。`comment_digest` 默认每篇最多读 200 条记录或 20 页，先到即停。需要更大样本可指定 `limit=500, max_pages=40`。MCP 的评论摘要默认隐藏昵称，传入 `hide_authors=false` 可保留昵称。评论正文和链接仍可能包含个人信息。使用云端模型前，可用 `sociallens digest <链接> --hide-authors` 在本地预览。直接请求 HTTP 接口时用 `hide_authors=true` 隐藏昵称。
+
+`pagination_exhausted=true` 只说明平台没给下一页。`count_comparison` 说明本次读取量与平台总数是否相符。只有读到末页、已知总数一致且未跳过记录时才标记 `complete=true`。即使数字相符，也不能保证每条回复都可见。
 
 想知道一条高赞留言能否代表更多观众的需求，可以用 [comment-insights Skill](docs/skills/comment-insights.md)。它会同时查看高赞和其余留言，用原话和本次摘要中的编号标明依据。可先用[模拟评论](docs/skills/examples/tutorial.json)试跑，无需连接社媒平台。
 
@@ -116,7 +132,7 @@ Chrome 扩展在你已登录的标签页里拦截和执行站点自己的请求�
 | <img src="docs/assets/logos/linkedin.png" width="16" alt=""> LinkedIn | – | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | – | 未验证 |
 | <img src="docs/assets/logos/toutiao.png" width="16" alt=""> 今日头条 | ✓ | – | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
-打勾的都经过真实浏览器验证并有对应的 parser 测试代码（仓库当前仅提交了 B 站的脱敏录制样本，其余平台的录制样本测试在本地未录制时跳过，CI 同时运行核心平台的合成合约测试）。空的是平台网页端没有对应入口，或老接口已下线。每个平台的接口映射、翻页方式、已知坑都记在 [docs/platforms/](docs/platforms/) 里。
+打勾表示已实现。当前设备和账号能否读取，请看[功能验证](http://127.0.0.1:17800/ui/#/setup?tab=checks)。B 站、小红书、抖音和 YouTube 的搜索、详情、评论和翻页都有离线样本测试，其中包含合成数据。其他需要录制的用例在缺少样本时跳过。每个平台的接口映射、翻页方式、已知坑都记在 [docs/platforms/](docs/platforms/) 里。
 
 几个平台的特别说明：
 
@@ -128,17 +144,29 @@ Chrome 扩展在你已登录的标签页里拦截和执行站点自己的请求�
 
 ## 快速开始
 
-### 方式一：免构建（只需 uv 和 Chrome）
+### 推荐使用浏览器插件和本机 Agent
 
-1. 安装 [uv](https://docs.astral.sh/uv/)，然后直接启动后端（会自动装好 Python 3.12 和依赖）：
+适合能在浏览器所在电脑执行命令的 Codex、Claude Code、OpenClaw 等工具。只支持远程对话的聊天窗口无法代装本机服务。首次安装需要联网获取依赖。
+
+1. 使用同版本试用包 `sociallens-local-v0.5.1.zip`，完整解压并保留文件夹。公开发布后可从 [Releases](https://github.com/parkour-Cat/SocialLens/releases) 获取。若还没有对应版本，请使用可信的本地包或下方源码方式。
+2. 在 Chrome 打开 `chrome://extensions`，开启开发者模式，选择“加载已解压的扩展程序”，选解压目录中的 `extension` 文件夹。当前为手动加载版本。
+3. 点击 SocialLens 图标，复制安装提示词，粘贴到本机 Agent。提示词可预览。保持浏览器打开，若 Agent 找不到安装包，告诉它解压目录。登录和验证码由你在浏览器完成。
+4. 等待插件显示“已连接”。原会话看不到工具时，重新连接或新开 Agent 会话。[先试一项任务](#先试一项任务)，或点“打开工作台”。接入另一个 Agent 时点“配置 Agent”。
+
+调用需要后台的工具时可按需启动服务。插件发现服务没有运行时会提供启动提示词，端口异常、版本落后或权限不匹配时也会给出指引。升级后让 Agent 再执行本客户端的 `agent setup`，它会补齐缺失的技能并更新未经修改的旧副本，保留你改过的文件。具体步骤见 [INSTALL_AGENT.md](INSTALL_AGENT.md)。
+
+### 方式一：手动安装本机服务
+
+1. 安装 [uv](https://docs.astral.sh/uv/)，从 [Releases](https://github.com/parkour-Cat/SocialLens/releases) 下载同一版本的后端 `.whl` 和扩展 `.zip`。在下载目录运行以下命令，把文件名换成实际下载的版本。
 
    ```bash
-   uvx --from "git+https://github.com/parkour-Cat/SocialLens#subdirectory=backend" sociallens
+   uv tool install --python 3.12 ./sociallens-0.5.1-py3-none-any.whl
+   sociallens desktop
    ```
 
-   要下载 YouTube / TikTok 视频，把 `--from` 换成 `"sociallens[download] @ git+https://github.com/parkour-Cat/SocialLens#subdirectory=backend"`。想固定版本，在仓库地址后加 `@v0.1.0` 这样的标签。数据存在 `~/.sociallens/`。
-2. 在 [Releases](https://github.com/parkour-Cat/SocialLens/releases) 下载最新的 `sociallens-extension-*.zip` 并解压。
-3. 接着做下面的第 3 步，「加载已解压的扩展程序」时选解压出来的文件夹。
+   下载 YouTube / TikTok 视频时可在安装命令中加 `--with yt-dlp --with curl-cffi`。数据存在 `~/.sociallens/`。
+2. 解压同版本扩展。从 0.1.1 起，发布包在控制台「状态」页的扩展未连接或不匹配提示中提供「下载配套扩展」。
+3. 在 `chrome://extensions` 开启开发者模式，选择「加载已解压的扩展程序」，选解压后的文件夹。升级后重新加载扩展，确认「状态」页没有版本或功能缺失告警。使用主干源码时，请按方式二同时构建后端和扩展。
 
 ### 方式二：从源码运行
 
@@ -169,9 +197,58 @@ curl "http://127.0.0.1:17800/api/v1/bilibili/search?keyword=露营"
 
 扩展是靠 `extension/manifest.json` 里的 `key` 字段固定的扩展 ID 被后端认出来的（WebSocket 的 Origin 头，网页脚本改不了），所以零配置。如果你改了 manifest 导致 ID 变化，用环境变量 `SOCIALLENS_EXTRA_EXTENSION_IDS=<新ID>` 或把 `data/token` 的内容填进 popup 的高级设置。
 
+## 安装与自检
+
+使用插件安装后，点击图标即可看本机连接和各平台的状态。Agent 可运行 `sociallens agent check --client codex` 并在会话中调用 `status` 和 `list_platforms` 进一步确认。需要手动停止本流程启动的空闲服务时使用 `sociallens agent stop`。
+
+若使用桌面启动方式，运行 `sociallens desktop`，服务就绪后会在默认浏览器打开[安装向导](http://127.0.0.1:17800/ui/#/setup)。如果已在运行，会复用本机服务。从源码启动时，在仓库根目录运行 `uv run --project backend sociallens desktop`。原有 `sociallens serve` 仍可单独启动服务。
+
+**验证一次实际读取。** 在[功能验证](http://127.0.0.1:17800/ui/#/setup?tab=checks)粘贴一条有多页评论的作品链接，可选填搜索关键词。每次最多发起四次读取，沿用平台的间隔和限流规则。遇到登录要求、验证码或限流会停止，页面列出哪些步骤已跳过。定时基础探测不会自动获取评论。
+
+- 评论至少要返回一条有文字的记录。翻页要读到之前没出现过的有效编号。没有下一页、全是重复或缺少前页记录时会说明原因。
+- 普通读取和手动验证都会更新本机的最近结果，保留上次成功的时间和版本。升级前的验证单独标记。可以按平台、功能、结果筛选并导出 JSON。
+- 自检只保存统计字段。手动验证不写入普通任务历史、内容缓存或解析失败样本。平台仍能看到正常访问，浏览器历史和用户另行开启的录制按各自的设置工作。含有访问参数的分享链接建议直接在控制台粘贴，避免留在命令行历史里。
+
+```bash
+sociallens doctor                        # 连接、安装环境和各类验证数量
+sociallens checks --platform bilibili    # 查询本机记录，不发起平台请求
+sociallens checks --verify "替换为作品链接或 BV 号" --keyword 露营
+```
+
+`GET /api/v1/health/actions?platform=bilibili` 和 MCP `action_health` 只读本机记录。`POST /api/v1/health/verify` 接受 `url`、可选的 `keyword` 和 `check_next`。命令行验证中有步骤未通过时返回退出码 1。基础探测仍使用 `/api/v1/health/platforms`。
+
+**版本更新。** 默认启动不会查询更新。控制台的「检查更新」和 `sociallens update` 只读取 GitHub 稳定版信息。停止服务后可选择下面一种操作。
+
+```bash
+sociallens desktop --auto-update   # 本次启动时自动检查并安装可用新版
+sociallens update --apply          # 安装后留待下次 desktop 启动
+sociallens update --rollback       # 切回上一次安装，随后运行 sociallens desktop
+```
+
+更新器用 [GitHub 发布信息](https://docs.github.com/en/rest/releases/releases#get-the-latest-release)里的 SHA-256 核对安装包及内置扩展，使用 uv 在 `~/.sociallens/desktop/` 独立安装并试启动。失败时保留原版本。仅影响 `desktop` 启动的服务，原命令行、MCP、源码和数据目录保持原样。切换版本不会回滚数据库。Chrome 的已解压扩展仍需[手动加载或刷新](https://developer.chrome.com/docs/extensions/get-started/tutorial/hello-world#reload)。可选择终端显示的新版 `extension` 目录，也可从安装向导下载配套扩展。
+
+## 创作研究
+
+启动后端后，打开 [创作研究](http://127.0.0.1:17800/ui/#/research)。点“查看示例”就能体验完整流程，示例使用虚构评论，无需扩展或模型密钥。在线读取使用配套的 Chrome 扩展和当前平台的登录状态。
+
+| 入口 | 用法 | 如何看结果 |
+|---|---|---|
+| [评论分析](http://127.0.0.1:17800/ui/#/research?tab=report) | 粘贴链接、含链接的分享文字或 BV 号，或在帖子详情点“分析评论”。默认读 200 条或 20 页，先到即停。 | 展开主题查看原话、不同意见和回复。账号和原话编号仅在单篇内有效。可导出 Markdown，或把报告、单条原话存入知识库。 |
+| [账号追踪](http://127.0.0.1:17800/ui/#/research?tab=tracking) | 粘贴账号主页，或在详情点“追踪作者”。添加时检查一次，默认以后手动检查。 | 只检查作品列表第一页。首批作品用作比较起点，后来首次出现的可能是旧作。对比两次都有的赞、评论、播放、转发及收藏数，缺值跳过。 |
+| [选题研究](http://127.0.0.1:17800/ui/#/research?tab=topics) | 输入一个关键词，默认在小红书、抖音、B 站和 YouTube 各取首篇搜索结果，读最多 40 条评论或 2 页。 | 每站可选 1 到 3 篇，每篇最多 200 条或 5 页。列出各篇证据和失败原因，跨作品不合并账号。只描述本次样本。 |
+| [知识库](http://127.0.0.1:17800/ui/#/research?tab=library) | 在详情里保存帖子、评论或可用的字幕，也可以保存报告、新建笔记、加标签和批注。 | 按字词、标签、平台或类型检索。支持编辑、导出文本和删除。清理普通缓存会保留收藏。 |
+
+**核对样本。** 本地规则识别明确的中英文提问、困难和反例，可能漏掉隐含意思。可补充最多 8 个关注词。少于 20 条有实质内容且文字不同的主评时，只列线索。生成选题草稿还需要至少两个可区分的提问账号和两种不同的说法。回复、赞数和同一账号的重复留言都不会增加账号数。
+
+**离线复核。** 用 `sociallens digest <作品链接> --hide-authors` 生成 JSON。单篇分析可导入 1 份，选题研究可同时导入 2 到 12 份，需包含平台和不同的作品编号组合。也可用[同一账号多次提问的样本](docs/skills/examples/accounts.json)试跑。
+
+**定期检查。** 可选择每 6、12、24 或 168 小时检查一次，需后端和扩展在线。队列忙或暂停时延后，遇到登录、验证或限流提示会暂停，处理后请手动检查。每个账号保留最近 30 次检查和已见作品的最新数据。移除追踪会删除这些记录及追踪所需的小红书主页访问参数。普通缓存和已收藏内容单独管理。
+
+**保存与分享。** 报告留在当前网页内存，刷新前请导出或保存。报告省去账号昵称，但评论正文、标题、字幕和批注仍可能含个人信息。保存前可编辑预览。知识库保存在本机，连接的 AI 客户端能读取检索结果，请在分享前核对内容。
+
 ## 控制台
 
-后端起来后打开 http://127.0.0.1:17800/ 。纯静态页面加原生 ES module，没有构建步骤；深色模式跟随系统（左下角可手动切换），语言跟随浏览器，左下角可切换中英文。地址栏记录当前页面和查询参数，刷新、前进后退、收藏链接都不丢结果。
+后端起来后打开 http://127.0.0.1:17800/ 。纯静态页面加原生 ES module，没有构建步骤；深色模式跟随系统（左下角可手动切换），语言跟随浏览器，左下角可切换中英文。地址栏记录当前页面和搜索参数。创作研究的报告需单独保存。
 
 - **搜索**：顶部一条命令栏，选平台、动作、参数，"一页"或"连续到 N 条"；⌘ / Ctrl + 点击平台可同时搜多个平台，结果按平台分组。输入框里直接粘帖子或用户链接也能识别。结果可在表格和卡片之间切换（小红书、抖音这类图片为主的平台默认卡片），评论按楼层展示。快捷键：`/` 聚焦输入框，`j` `k` 上下，`o` 打开详情，`t` 切换表格 / 卡片。
 - **详情抽屉**：按内容类型排版（视频、图文轮播、长文、推文卡片），正文里的链接、@用户、#话题 都能点；有评论 tab、作者主页和 TA 的帖子、指标变化、媒体下载和原始 JSON，可展开成全宽详情页。不新开页面就能拿到的平台会自动补全详情，需要新开页面的平台点一下才补全，避免多占配额。
@@ -231,14 +308,16 @@ curl -X POST http://127.0.0.1:17800/api/v1/douyin/posts/7663480658576264457/down
 
 ## MCP
 
-`backend/sociallens/mcp/` 是 REST 的薄壳，stdio 传输，每个 tool 就是一次对本地后端的 HTTP 调用。先把后端跑起来，再让 MCP 客户端启动它：
+插件方式已经配置好工具时，无需再次注册。运行 `sociallens agent check --client codex` 检查安装和浏览器连接，客户端可替换为 `claude` 或 `openclaw`。在 Agent 里实际调用 `status` 和 `list_platforms` 确认当前会话可用。
+
+手动配置时可先启动本机服务，再让 MCP 客户端启动 `sociallens-mcp`。它通过标准输入输出与客户端通信，并请求本机接口。
 
 ```bash
 # Claude Code
 claude mcp add sociallens -- uv run --project /path/to/SocialLens/backend sociallens-mcp
 ```
 
-用方式一（uvx）安装的，把命令换成 `uvx --from "git+https://github.com/parkour-Cat/SocialLens#subdirectory=backend" sociallens-mcp`。
+用方式一安装时，运行 `claude mcp add sociallens -- sociallens-mcp`。
 
 ```json
 {
@@ -252,7 +331,9 @@ claude mcp add sociallens -- uv run --project /path/to/SocialLens/backend social
 }
 ```
 
-tools：`status`、`list_platforms`、`get_capabilities`、`run_action`、`search`（platform 传逗号分隔的多个平台即多平台并行搜索）、`search_cache`（本地 SQLite FTS5 缓存检索）、`get_post`、`get_comments`、`get_transcript`（视频字幕/文稿）、`resolve`（识别链接是哪个平台的什么内容，App 分享的短链接会自动展开）、`comment_digest`（传帖子链接或平台 + id，自动翻页拉评论，压缩成统计 + 高赞评论 + 其余评论的摘要，包含评论文字、点赞、时间、昵称等信息）、`get_replies`、`get_user`、`get_user_posts`、`get_feed`、`get_trending`、`collect`、`download`、`health`、`known_issues`、`query_history`、`get_query`、`item_history`、`list_downloads`、`get_task`、`resume`。后端的错误（`not_logged_in`、`captcha_required`、`cursor_expired` 等）带 `hint` 原样作为 tool error 交给模型。
+`comment_report`、`research_topics` 可直接分析。`search_library`、`get_library_item` 和 `tracked_accounts` 只读取本机收藏或追踪记录，不触发平台请求。
+
+tools：`status`、`list_platforms`、`get_capabilities`、`run_action`、`search`（platform 传逗号分隔的多个平台即多平台并行搜索）、`search_cache`（本地 SQLite FTS5 缓存检索）、`get_post`、`get_comments`、`get_transcript`（视频字幕/文稿）、`resolve`（识别链接是哪个平台的什么内容，App 分享的短链接会自动展开）、`comment_digest`（传帖子链接或平台 + id，自动翻页拉评论，压缩成统计 + 高赞评论 + 其余评论的摘要，包含评论文字、点赞和时间，默认隐藏昵称）、`get_replies`、`get_user`、`get_user_posts`、`get_feed`、`get_trending`、`collect`、`download`、`health`、`known_issues`、`query_history`、`get_query`、`item_history`、`list_downloads`、`get_task`、`resume`。后端的错误（`not_logged_in`、`captcha_required`、`cursor_expired` 等）带 `hint` 原样作为 tool error 交给模型。
 
 ## CLI
 
@@ -263,7 +344,18 @@ sociallens doctor --json                       # 一键体检（后端、扩展�
 sociallens search bilibili "露营" -f md         # 搜索（支持逗号分隔多平台）
 sociallens transcript youtube <video_id>       # 免开浏览器拉取公开字幕
 sociallens cache --q "露营" --min-likes 50      # 检索本地 SQLite 缓存
-sociallens skill link                          # 软链 skills/ 到 ~/.agents/skills 与 ~/.claude/skills
+sociallens report <作品链接> --focus "字幕导出"    # 单篇评论报告
+sociallens report --digest docs/skills/examples/accounts.json
+sociallens topics "旅行剪辑" --platforms bilibili,youtube
+sociallens topics "剪辑" --digests a.json b.json  # 对比已有摘要
+sociallens tracking --id 1 --checks 3           # 只读最近三次记录
+sociallens library --q "导出" --tag "选题"        # 检索个人收藏
+sociallens library --id 1                      # 读取一项收藏
+sociallens skill list                         # 查看五个任务和提示词，不连接后台
+sociallens skill demo sociallens-topics        # 读取虚构选题材料，交给 Agent 分析
+sociallens skill status --target codex         # 检查新装目录和旧版通用目录，也可换成 claude 或 openclaw
+sociallens skill link                          # 使用通用目录和 Claude 目录，保留已安装的 Codex 位置
+sociallens skill link --copy                   # 直接复制。修改过的副本不会被覆盖或自动删除
 ```
 
 prompts：`analyze_comments`（参数：帖子链接），让模型调 `comment_digest` 后按可用证据写一份评论分析，样本较小时只列具体反馈。在 Claude Code 里是 `/mcp__sociallens__analyze_comments`。
@@ -299,23 +391,27 @@ prompts：`analyze_comments`（参数：帖子链接），让模型调 `comment_
 
 ## 开发
 
+**接入新平台。** 在仓库根目录运行 `uv run --project backend python scripts/platforms.py new sample_board --name 示例论坛 --host board.example.org --dry-run` 预览。去掉 `--dry-run` 后生成后端、扩展、测试、文档和指定网站的权限配置。初始版本只检查页面是否就绪，没有公开读取功能。实现后运行 `uv run --project backend python scripts/platforms.py check` 核对动作和网站权限，需先在 `extension` 安装依赖。详见[接入与验收](docs/platform-setup.md)。
+
 ```bash
-cd backend && uv run ruff check sociallens tests ../scripts/scrub_fixtures.py  # 后端与脚本静态检查
-cd backend && uv run pytest                    # 后端测试，用假扩展走真实 WebSocket 协议
-cd extension && pnpm typecheck                 # 扩展类型检查
-pnpm test                                      # 扩展单元测试
+uv run --project backend --extra dev ruff check --config backend/pyproject.toml backend/sociallens backend/tests backend/hatch_build.py scripts/scrub_fixtures.py scripts/e2e_research.py scripts/e2e_setup.py scripts/platforms.py  # 后端与脚本静态检查
+uv run --project backend --extra dev pytest backend/tests -q -rs  # 后端测试，用假扩展走真实 WebSocket 协议
+pnpm --dir extension typecheck                 # 扩展类型检查
+node --test backend/tests/ui_history.test.mjs backend/tests/ui_research.test.mjs backend/tests/ui_setup.test.mjs   # 控制台历史、导出、评论分析和采样提示
+pnpm --dir extension test                      # 扩展单元测试
 
 # 真浏览器端到端（后端在跑、扩展已 build，首次要装 Playwright 的 Chromium）
-cd backend && uv run python -m playwright install chromium
-cd .. && uv run --project backend python scripts/e2e_chrome.py
+uv run --project backend --extra dev python -m playwright install chromium
+uv run --project backend --extra dev python scripts/e2e_setup.py
+uv run --project backend --extra dev python scripts/e2e_research.py  # 隔离临时数据，模拟平台响应，无需登录
+uv run --project backend --extra dev python scripts/e2e_chrome.py
 ```
 
-parser 测试读 `backend/tests/fixtures/{platform}/` 里的样本，没有样本的测试自动跳过。样本分两步得到：
+解析测试读取 `backend/tests/fixtures/{platform}/` 中的模拟数据和已审核样本。缺少样本的测试会跳过。
 
-1. `scripts/sample_*.py` 录原始响应到 `backend/tests/fixtures_raw/{platform}/`。原始样本含真实用户的 id、昵称、头像、评论，登录录制时还有你自己的账号信息，这个目录不入库。
-2. `uv run --project backend python scripts/scrub_fixtures.py {platform}` 生成脱敏副本到 `fixtures/`：用户 id 换成随机数、昵称换成「用户N」、头像换成占位图、签名和评论正文换成占位文字，结构和格式不变。输出里只要还能找到任何原始昵称、id 或头像，脚本就拒绝写入。只有在脚本里写了规则的平台才能脱敏，新平台要先加规则。
-
-`fixtures/` 入库，CI 会跑这些测试；`test_fixture_hygiene.py` 另外检查入库样本里没有登录 cookie、token 之类的凭据。`POST /api/v1/{platform}/run` 带 `"raw": true` 可以拿到任何动作的原始响应。
+1. `scripts/sample_*.py` 将原始响应保存在本机的 `backend/tests/fixtures_raw/`。其中可能含账号信息，不能提交。
+2. 用 `uv run --project backend python scripts/scrub_fixtures.py --structure-only all` 查看各平台的数据结构。只保留类型和允许的字段名，未知字段会改名。结构文件无法替代解析测试。
+3. 有脱敏规则的平台可执行 `uv run --project backend python scripts/scrub_fixtures.py {platform}`。输出先保存到不入库的 `backend/tests/fixtures_review/`。发现已知的敏感字段、原始账号标识或昵称残留时脚本会停止。自动检查无法涵盖所有内容，逐个核对正文、链接、头像和账号信息后再把需要的文件复制到 `fixtures/`。提交前运行 `uv run --project backend pytest backend/tests/test_fixture_hygiene.py`。
 
 新增一个平台：复制 `docs/platforms/_template.md` 填能力清单；在扩展的 `platforms/{platform}/`（URL 匹配、登录检测）和 `page/platforms/{platform}.ts`（页面动作，返回原始 JSON）写扩展侧；在后端 `platforms/{platform}/` 写 adapter（能力、限速、入口 URL）和 parser（纯函数，转统一模型）；在 `manifest.json` 加 host 权限。开发时可用的通用页面动作：`echo`、`fetch`、`wait_capture`、`scroll_capture`、`dom_probe`、`list_captures`、`find_scripts`、`read_element`、`click`、`type`。
 

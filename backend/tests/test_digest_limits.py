@@ -27,7 +27,7 @@ def _digest(app, monkeypatch, responses, *, by_link=False, **params):
     dispatch = AsyncMock(side_effect=responses)
     monkeypatch.setattr(sl.hub, "dispatch", dispatch)
     with TestClient(app) as client, _open(client) as ws:
-        _auth(ws, actions={"xiaohongshu": ["get_comments"]})
+        _auth(ws, actions={"xiaohongshu": ["get_post", "get_comments"]})
         path = "/api/v1/xiaohongshu/posts/note/comments/digest"
         if by_link:
             path = "/api/v1/comments/digest"
@@ -37,7 +37,7 @@ def _digest(app, monkeypatch, responses, *, by_link=False, **params):
         res = client.get(path, params={"include_post": False, "wait_s": 5, **params})
     assert res.status_code == 200, res.text
     assert dispatch.await_count == len(responses)
-    assert sl.tasks.status()["xiaohongshu"]["page_loads_in_window"] == 1
+    assert sl.tasks.status()["xiaohongshu"]["page_loads_in_window"] == (2 if params.get("include_post") else 1)
     return res.json()["data"]
 
 
@@ -77,6 +77,16 @@ def test_digest_bad_link_does_not_echo_parameters(client, monkeypatch, url):
     assert "demo_private" not in response.text
 
 
+@pytest.mark.parametrize("by_link", [True, False])
+def test_preview_hides_only_display_names(app, monkeypatch, by_link):
+    page = _page(1, more=False)
+    page["data"]["comments"][0]["user_info"] = {"user_id": "u1", "nickname": "ExampleName"}
+    d = _digest(app, monkeypatch, [page], by_link=by_link, hide_authors=True)
+    assert "ExampleName" not in str(d)
+    row = next(c for c in d["top_comments"] + d["others"] if c["text"] == "comment 1")
+    assert row["author"] is None and row["author_ref"] == "A1"
+
+
 @pytest.mark.parametrize(("more", "reason"), [(True, "max_pages"), (False, "no_more")])
 def test_digest_twentieth_page(app, monkeypatch, more, reason):
     pages = [_page(i) for i in range(1, 20)] + [_page(20, more=more)]
@@ -84,8 +94,20 @@ def test_digest_twentieth_page(app, monkeypatch, more, reason):
     collect = d["collect"]
     assert collect["limit"] == 200 and collect["max_pages"] == 20
     assert collect["pages"] == 20 and collect["stopped_by"] == reason
-    assert collect["complete"] is (not more) and collect["error"] is None
+    assert collect["pagination_exhausted"] is (not more)
+    assert collect["complete"] is False and collect["count_comparison"] == "unknown"
+    assert collect["error"] is None
     assert d["stats"]["fetched"] == 40
+
+
+@pytest.mark.parametrize("total,comparison", [(381260, "below_reported"), (2, "matches_reported"), (1, "above_reported")])
+def test_digest_checks_post_total_when_list_has_none(app, monkeypatch, total, comparison):
+    note = {"noteId": "note", "interactInfo": {"commentCount": str(total)}}
+    d = _digest(app, monkeypatch, [{"detail": {"note": note}}, _page(1, more=False)], include_post=True)
+    assert d["stats"]["fetched"] == 2 and d["stats"]["reported_total"] == total
+    assert d["collect"]["pagination_exhausted"] is True
+    assert d["collect"]["count_comparison"] == comparison
+    assert d["collect"]["complete"] is (total == 2)
 
 
 @pytest.mark.parametrize("more", [True, False])

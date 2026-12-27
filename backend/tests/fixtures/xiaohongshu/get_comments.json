@@ -1,0 +1,36 @@
+{
+  "url": "https://example.invalid/comments",
+  "_tab": 1,
+  "body": {
+    "success": true,
+    "code": 0,
+    "data": {
+      "has_more": false,
+      "comments": [
+        {
+          "note_id": "demo-note",
+          "id": "question",
+          "content": "字幕能单独导出吗？",
+          "like_count": "0",
+          "create_time": 1781000000000,
+          "user_info": {
+            "user_id": "account-a",
+            "nickname": "示例用户"
+          },
+          "sub_comment_count": "1",
+          "sub_comments": [
+            {
+              "id": "answer",
+              "content": "我想在电脑上试一下。",
+              "create_time": 1781000060000,
+              "user_info": {
+                "user_id": "account-b",
+                "nickname": "示例用户"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,45 @@
+{
+  "ssr": true,
+  "player": {
+    "streamingData": {
+      "formats": [
+        {
+          "itag": 18,
+          "mimeType": "video/mp4",
+          "url": "https://example.invalid/sample.mp4",
+          "height": 360,
+          "width": 640,
+          "audioQuality": "AUDIO_QUALITY_LOW"
+        }
+      ]
+    },
+    "videoDetails": {
+      "videoId": "example0001",
+      "title": "Example",
+      "channelId": "UC000",
+      "author": "Creator",
+      "lengthSeconds": "60",
+      "viewCount": "123"
+    },
+    "microformat": {
+      "playerMicroformatRenderer": {
+        "publishDate": "2025-01-01"
+      }
+    }
+  },
+  "data": {
+    "factoid": {
+      "factoidRenderer": {
+        "label": {
+          "simpleText": "Likes"
+        },
+        "value": {
+          "simpleText": "12"
+        }
+      }
+    },
+    "commentCount": {
+      "simpleText": "20"
+    }
+  }
+}

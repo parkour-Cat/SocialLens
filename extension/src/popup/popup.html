@@ -12,6 +12,52 @@
       <span id="conn" class="pill neutral">连接中…</span>
     </header>
 
+    <main>
+      <section id="assistant" hidden>
+        <div id="intro">
+          <div class="bridge" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 9h18M6 7h.5M9 7h.5M9 14h6m-3-3v6"/></svg>
+            <i></i>
+            <svg viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="13" rx="4"/><path d="M9 11v2m6-2v2M12 3v3M2 11v3m20-3v3"/></svg>
+          </div>
+          <h1 id="welcome"></h1>
+          <p id="explain"></p>
+        </div>
+        <div id="agent-help" hidden>
+          <span>插件已连接本机服务</span>
+          <button id="configure">配置 Agent</button>
+        </div>
+        <div class="choices">
+          <select id="intent" aria-label="选择任务"></select>
+          <div id="source-mode" role="radiogroup" aria-label="资料来源" hidden>
+            <label><input type="radio" name="mode" id="live" checked/><span>我的任务</span></label>
+            <label><input type="radio" name="mode" id="demo"/><span>虚构演示</span></label>
+          </div>
+          <select id="client" aria-label="选择 Agent">
+            <option value="auto">通用 Agent</option>
+            <option value="codex">Codex</option>
+            <option value="claude">Claude Code</option>
+            <option value="openclaw">OpenClaw</option>
+            <option value="other">其他 Agent</option>
+          </select>
+        </div>
+        <p id="task-hint" hidden></p>
+        <button id="copy" class="primary">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1"/></svg>
+          <span id="copy-label"></span>
+        </button>
+        <div id="notice" role="status" aria-live="polite"></div>
+        <details id="preview">
+          <summary>预览提示词</summary>
+          <textarea id="prompt" readonly spellcheck="false" aria-label="提示词"></textarea>
+          <small id="privacy"></small>
+        </details>
+        <div id="next">
+          <span>粘贴到本机 Agent，让它完成配置</span>
+          <span>保持浏览器打开，连接后回到这里</span>
+        </div>
+      </section>
+      <div id="loading" role="status">正在检查本机服务…</div>
     <section id="current" class="current" hidden>
       <span id="cur-logo" class="plogo sm"></span>
       <div>
@@ -21,20 +67,31 @@
     </section>
 
     <div class="actions">
-      <button id="open" class="primary">打开控制台</button>
-      <button id="reconnect">重连</button>
+      <button id="open" class="primary" hidden>打开工作台</button>
+      <button id="reconnect">重新检测</button>
+      <button id="manual-toggle" aria-expanded="false" aria-controls="manual" hidden>手动安装</button>
     </div>
 
+    <section id="manual" hidden>
+      <p id="manual-text"></p>
+      <pre id="commands"></pre>
+      <a id="release" target="_blank" rel="noopener noreferrer">查看同版发布包 ↗</a>
+      <a href="https://docs.astral.sh/uv/getting-started/installation/" target="_blank" rel="noopener noreferrer">安装 uv ↗</a>
+    </section>
     <div id="alerts" class="alerts"></div>
 
-    <section id="platforms" class="list"></section>
+    <details id="sites" hidden>
+      <summary><span>平台连接</span><span id="site-count"></span></summary>
+      <section id="platforms" class="list"></section>
+    </details>
+    </main>
 
     <details class="advanced">
       <summary>高级设置 <span id="build" class="mono"></span></summary>
       <label>后端地址
         <input id="backendUrl" type="text" placeholder="ws://127.0.0.1:17800/ws/extension" spellcheck="false" />
       </label>
-      <label>Token（通常不需要，仅当后端提示扩展 ID 不匹配时填 data/token 的内容）
+      <label>备用令牌（通常留空，请勿发给 Agent）
         <input id="token" type="password" placeholder="留空即可" spellcheck="false" />
       </label>
       <button id="save">保存并连接</button>

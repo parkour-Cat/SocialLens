@@ -1,7 +1,9 @@
 // 搜索 page: one command bar for single-platform actions (every capability) and multi-platform search
 // (cmd/ctrl+click a second chip). Every run pushes a #/search?… entry; results are cached per entry
 // (memory + sessionStorage) so back / forward / reload restore them without hitting the site again.
-import { actCtx, $, esc, J, fmtN, fmtT, api, toast, on, act, S, store, plat, pname, logo, pcolor, capsOf, loggedOut, ACTIONS, LIST_ACTIONS, ORDERS, actionName, itemKind, hashFor, exportJSON, exportCSV, exportXLSX, IC } from "./core.js";
+import { collectSummary, actCtx, $, esc, J, fmtN, fmtT, api, toast, on, act, S, store, plat, pname, logo, pcolor, capsOf, loggedOut, ACTIONS, LIST_ACTIONS, ORDERS, actionName, itemKind, hashFor, exportJSON, exportCSV, exportXLSX, IC } from "./core.js";
+import { Z } from "./i18n.js";
+import { icon } from "./research-common.js";
 import { renderList, viewOf, viewSeg, setView, skeleton } from "./results.js";
 import { openItem, close as closeDrawer } from "./drawer.js";
 
@@ -95,7 +97,7 @@ function cmdBar() {
 }
 function resultHead(s) {
   const ctx = `${logo(s.pid)}<b>${esc(pname(s.pid))}</b><span class="faint">·</span><span>${esc(actionName(s.action))}</span>${s.key ? `<span class="faint">·</span><span class="mono strong ell">${esc(s.key)}</span>` : ""}`;
-  const count = `${s.items.length} 条${s.total ? "，共约 " + fmtN(s.total) : ""}${s.collect ? "" : s.cursor ? "，可翻页" : "，没有更多"}`;
+  const count = `${s.items.length} 条${s.total && !s.collect ? "，共约 " + fmtN(s.total) : ""}${s.collect ? "" : s.cursor ? "，可翻页" : "，未获得下一页"}`;
   const meta = [count, s.secs ? `${s.secs} 秒` : "", s.source || "", s.at ? `查询于 ${fmtT(new Date(s.at).toISOString())}` : ""].filter(Boolean).map((x) => `<span>${esc(x)}</span>`).join(`<span class="faint">·</span>`);
   return `<div class="rh">${ctx}<span class="rmeta faint">${meta}</span><span class="sp"></span>${viewSeg(s.pid, s.kind)}<button class="btn ghost sm" data-act="export" data-arg='"json"'>导出 JSON</button><button class="btn ghost sm" data-act="export" data-arg='"csv"'>导出 CSV</button><button class="btn ghost sm" data-act="export" data-arg='"xlsx"'>导出 Excel</button>${s.cursor ? `<button class="btn sm" data-act="next" ${loading ? "disabled" : ""}>下一页</button>` : ""}</div>`;
 }
@@ -107,7 +109,7 @@ function results() {
     const kind = R.multi.type === "user" ? "users" : "posts";
     return R.multi.results.map((e) => {
       const q = e.quota || {};
-      const stat = e.error ? `<span class="err ell" title="${esc(e.error.message)}">${esc(e.error.code)}: ${esc(e.error.message)}</span>` : `<span>${e.items.length} 条${e.total ? "，共约 " + fmtN(e.total) : ""}${e.cursor ? "，可翻页" : "，没有更多"}</span>`;
+      const stat = e.error ? `<span class="err ell" title="${esc(e.error.message)}">${esc(e.error.code)}: ${esc(e.error.message)}</span>` : `<span>${e.items.length} 条${e.total ? "，共约 " + fmtN(e.total) : ""}${e.cursor ? "，可翻页" : "，未获得下一页"}</span>`;
       const quota = q.page_loads ? `<span class="faint">页面 ${q.page_loads_used}/${q.page_loads} · ${Math.round(q.window_s / 60)} 分钟</span>` : "";
       return `<section class="res grp" style="--pc:${pcolor(e.platform)}"><div class="rh">${logo(e.platform)}<b>${esc(pname(e.platform))}</b>${stat}${quota}<span class="sp"></span>${e.items.length ? viewSeg(e.platform, kind) + `<button class="btn ghost sm" data-act="handoff" data-arg='${J(e.platform)}'>在单平台下翻页 →</button>` : ""}</div>${e.items.length ? renderList(e.items, kind, e.platform, viewOf(e.platform, kind)) : e.error ? "" : `<div class="empty">没有结果</div>`}</section>`;
     }).join("");
@@ -117,10 +119,10 @@ function results() {
   return `<section class="res">${resultHead(s)}${prog}${loading && !loading.collect ? `<div class="rbusy"><span class="spin"></span>${esc(loading.text)}</div>` : ""}${s.error ? `<div class="banner bad">${esc(s.error)}</div>` : ""}${renderList(s.items, s.kind, s.pid, viewOf(s.pid, s.kind))}</section>`;
 }
 function header() {
-  const st = S.status; const n = S.platforms.length; const inn = n ? S.platforms.filter((p) => !loggedOut(p.id)).length : 0;
+  const st = S.status; const n = S.platforms.length; const inn = n ? S.platforms.filter((p) => st?.platforms?.[p.id]?.logged_in === true).length : 0;
   const ext = st?.extension?.online;
   const running = st ? Object.values(st.queues || {}).reduce((a, q) => a + (q.running ? 1 : 0) + (q.queued || 0), 0) : 0;
-  return `<div class="ph"><div><div class="eyebrow">SEARCH</div><h1>搜索</h1></div><div class="stats"><span class="live"><span class="dot ${ext ? "ok" : st ? "bad" : ""}"></span>${ext ? "扩展已连接" : st ? "扩展未连接" : "连接中…"}</span><span><b class="num">${inn}</b>/${n} 平台已登录</span><span>队列 <b>${running ? running + " 个进行中" : "空闲"}</b></span></div></div>`;
+  return `<div class="ph"><div><div class="eyebrow">SEARCH</div><h1>搜索</h1></div><a href="#/research" class="btn sm rs-entry">${icon("research")}${Z("创作研究", "Research")}</a><a href="#/setup" class="btn sm ck-entry">${icon("settings")}${Z("安装与自检", "Setup & checks")}</a><div class="stats"><span class="live"><span class="dot ${ext ? "ok" : st ? "bad" : ""}"></span>${ext ? "扩展已连接" : st ? "扩展未连接" : "连接中…"}</span><span><b class="num">${inn}</b>/${n} 平台已登录</span><span>队列 <b>${running ? running + " 个进行中" : "空闲"}</b></span></div></div>`;
 }
 export function render() {
   if (S.page !== "search") return;
@@ -233,7 +235,7 @@ async function runCollect() {
       await new Promise((ok) => setTimeout(ok, 1500));
     }
     const res = t.result || {}; const items = res.items || [];
-    const why = { limit: "达到条数上限", no_more: "已到列表末尾", max_pages: "达到页数上限", error: "中途出错，保留已拿到的", cancelled: "已取消" }[res.stopped_by] || res.stopped_by || "";
+    const why = collectSummary(res);
     R = { single: { pid, action: a, kind: res.kind === "topics" ? "topics" : itemKind(items[0]), items, cursor: null, total: res.total, key: ctxKey(a, prm), source: `连续拉取 · ${res.pages || 0} 页 · ${why}`, at: Date.now(), secs: ((Date.now() - loading.t0) / 1000).toFixed(0), collect: true, error: res.error ? `${res.error.code}: ${res.error.message}` : null } };
     cachePut(k, R);
   } catch (e) { toast(e.message, true); if (R?.single) R.single.error = e.message; }
@@ -268,9 +270,9 @@ export function quick(platform, action, o = {}) {
 }
 on("quick", (platform, action, o) => quick(platform, action, o));
 /** Show a stored result set (query history, a finished collect task) as if it had just been queried. */
-export function showResult({ pid, action, params: p = {}, items, kind, source, at }) {
+export function showResult({ pid, action, params: p = {}, items, kind, source, at, collect = false }) {
   F.sel = [pid]; F.action = action || "search_posts"; F.keyword = p.keyword || ""; F.id = p.post_id || p.id || p.user_id || ""; F.cid = p.comment_id || ""; F.xsec = p.xsec_token || ""; F.mode = "page"; fixAction(); saveForm();
-  R = { single: { pid, action: F.action, kind: kind === "topics" ? "topics" : kind || itemKind(items[0]), items, cursor: null, key: ctxKey(F.action, { keyword: F.keyword, id: F.id, post_id: F.id, comment_id: F.cid }), source, at } };
+  R = { single: { pid, action: F.action, kind: kind === "topics" ? "topics" : kind || itemKind(items[0]), items, cursor: null, key: ctxKey(F.action, { keyword: F.keyword, id: F.id, post_id: F.id, comment_id: F.cid }), source, at, collect } };
   S.page = "search"; act("setPage", "search"); cachePut(push(), R); render();
 }
 on("showResult", (r) => showResult(r));

@@ -1,6 +1,6 @@
 [project]
 name = "sociallens"
-version = "0.1.0"
+version = "0.5.1"
 description = "Local social media data gateway: browser extension + localhost API"
 requires-python = ">=3.12"
 dependencies = [
@@ -10,6 +10,7 @@ dependencies = [
     "pydantic-settings>=2.4",
     "httpx>=0.27",
     "mcp>=2.0,<3",
+    "tzdata>=2025.1; sys_platform == 'win32'",
 ]
 
 [project.optional-dependencies]
@@ -35,6 +36,12 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["sociallens"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/sociallens", "/hatch_build.py", "/pyproject.toml"]
+
+[tool.hatch.build.hooks.custom]
+path = "hatch_build.py"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

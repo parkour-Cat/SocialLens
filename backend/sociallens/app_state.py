@@ -9,6 +9,7 @@ from .collect import CollectManager
 from .download import DownloadManager
 from .health import HealthManager
 from .platforms.registry import PlatformRegistry
+from .research.tracking import Tracker
 from .storage.db import Database
 from .storage.raw import RawStore
 from .storage.retention import RetentionManager
@@ -30,4 +31,5 @@ class AppState:
     collects: CollectManager
     health: HealthManager
     retention: RetentionManager
+    tracker: Tracker
     traces: TraceStore | None = None

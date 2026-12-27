@@ -263,6 +263,9 @@ def test_youtube_first_page_total_survives_followup_without_header(client):
     d = res.json()["data"]
     assert d["resolved"] == {"platform": "youtube", "id": "test"}
     assert d["collect"]["pages"] == 2 and d["collect"]["total"] == 46064
+    assert d["collect"]["pagination_exhausted"] is True
+    assert d["collect"]["complete"] is False
+    assert d["collect"]["count_comparison"] == "below_reported"
     assert d["stats"]["reported_total"] == 46064 and d["stats"]["reported_total_source"] == "comment_list"
     assert d["stats"]["top_level_with_text"] == 2 and d["post"] is None
 

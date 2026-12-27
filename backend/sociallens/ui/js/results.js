@@ -1,6 +1,7 @@
 // Result lists: posts / users as table or cards, trending topics, comment threads. Rows carry
 // data-act="open" with a list id + index; the drawer resolves them through getList().
-import { esc, J, fmtN, fmtT, fmtDur, logo, store, api, toast, on, act, actCtx, xs, IC } from "./core.js";
+import { Z } from "./i18n.js";
+import { atQueryTime, esc, J, fmtN, fmtT, fmtDur, logo, store, api, toast, on, act, actCtx, xs, IC } from "./core.js";
 
 const LISTS = new Map(); let seq = 0;
 export function listId(items) { const id = "l" + (++seq); LISTS.set(id, items); if (LISTS.size > 80) LISTS.delete(LISTS.keys().next().value); return id; }
@@ -32,6 +33,8 @@ const imgCount = (p) => (p.media || []).filter((m) => m.type === "image").length
 export function renderList(items, kind, pid, view, opts = {}) {
   if (!items?.length) return `<div class="empty">没有数据</div>`;
   const lid = listId(items); const sp = !!opts.showPlatform;
+  // Keep both versions available to the detail drawer via the original list.
+  if (Object.hasOwn(items[0], "metrics_then")) items = items.map(atQueryTime);
   const open = (i) => `data-act="open" data-arg='${J([lid, i])}' data-nav`;
   if (kind === "comments") return renderThread(items, pid, lid, opts);
   if (kind === "topics") {
@@ -55,9 +58,10 @@ export function renderList(items, kind, pid, view, opts = {}) {
 export const replyCount = (c) => c.raw?.reply_count ?? c.raw?.replies ?? c.raw?.reply_total ?? c.raw?.sub_comment_count ?? c.raw?.rcount;
 function canReply(c) { const n = replyCount(c); return n > 0 || c.raw?.replies_token || c.raw?.sub_comment_has_more || c.raw?.has_more_replies; }
 export function commentHtml(c, lid, i, pid, reply, opts = {}) {
+  const save = lid && c.content?.trim() ? `<button class="linkbtn" data-act="rsSaveComment" data-arg='${J([lid, i, c.platform || pid])}'>${Z("收藏原话", "Save quote")}</button>` : "";
   const n = replyCount(c); const postId = c.post_id || opts.postId || "";
   const fmt = opts.rich ? opts.rich(c.content || "", c.platform || pid) : esc(c.content);
-  return `<div class="cmt${reply ? " reply" : ""}" data-cid="${esc(c.id)}" ${lid ? `data-act="open" data-arg='${J([lid, i])}' data-nav` : ""}>${avatar(c.author, "av")}<div class="cbody"><div class="ch"><b>${esc(c.author?.name || "匿名")}</b>${c.raw?.is_creator || c.raw?.is_submitter ? `<span class="pill accent">作者</span>` : ""}<span class="faint">${fmtT(c.publish_time)}</span></div><div class="ctext">${fmt}</div><div class="cmeta"><span>♥ <b class="num">${fmtN(c.likes)}</b></span>${n != null && !reply ? `<span>回复 <b class="num">${fmtN(n)}</b></span>` : ""}${!reply && canReply(c) ? `<button class="linkbtn" data-act="replies" data-arg='${J([c.platform || pid, postId, c.id, null, opts.xsec || ""])}'>展开回复</button>` : ""}</div></div></div>`;
+  return `<div class="cmt${reply ? " reply" : ""}" data-cid="${esc(c.id)}" ${lid ? `data-act="open" data-arg='${J([lid, i])}' data-nav` : ""}>${avatar(c.author, "av")}<div class="cbody"><div class="ch"><b>${esc(c.author?.name || "匿名")}</b>${c.raw?.is_creator || c.raw?.is_submitter ? `<span class="pill accent">作者</span>` : ""}<span class="faint">${fmtT(c.publish_time)}</span></div><div class="ctext">${fmt}</div><div class="cmeta"><span>♥ <b class="num">${fmtN(c.likes)}</b></span>${n != null && !reply ? `<span>回复 <b class="num">${fmtN(n)}</b></span>` : ""}${save}${!reply && canReply(c) ? `<button class="linkbtn" data-act="replies" data-arg='${J([c.platform || pid, postId, c.id, null, opts.xsec || ""])}'>展开回复</button>` : ""}</div></div></div>`;
 }
 export function renderThread(items, pid, lid, opts = {}) {
   const byParent = {}; for (const c of items) if (c.parent_id) (byParent[c.parent_id] ||= []).push(c);

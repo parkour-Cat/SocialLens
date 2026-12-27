@@ -94,6 +94,10 @@ async def test_tools_and_system_calls(backend_url):
 
             tools = {t.name for t in (await session.list_tools()).tools}
             assert EXPECTED_TOOLS <= tools
+            assert "action_health" in tools
+            checks = _payload(await session.call_tool("action_health", {"platform": "bilibili"}))
+            assert list(checks["data"]["platforms"]) == ["bilibili"]
+            assert checks["data"]["summary"]["untested"] > 0
 
             st = _payload(await session.call_tool("status", {}))
             assert st["data"]["extension"]["online"] is False
@@ -102,6 +106,7 @@ async def test_tools_and_system_calls(backend_url):
             ids = {p["id"]: p for p in platforms["data"]}
             assert {"bilibili", "xiaohongshu", "douyin", "youtube", "x"} <= set(ids)
             assert ids["youtube"]["login_url"] and not ids["youtube"]["logged_in"]  # None: no extension connected
+            assert ids["youtube"]["login_required"] is None
             assert "get_comments" in ids["bilibili"]["actions"] and "echo" not in ids["bilibili"]["actions"]
 
             caps = _payload(await session.call_tool("get_capabilities", {"platform": "bilibili"}))
@@ -141,6 +146,25 @@ async def test_comment_digest_forwards_sampling_options(monkeypatch, source, pat
         assert _payload(result) == {"path": path, "params": expected}
 
 
+async def test_mcp_digest_hides_display_names_even_with_an_older_backend(monkeypatch):
+    comments = [{"id": str(i), "author": {"name": "PrivateName", "id": "a"},
+                 "content": "hello", "likes": i} for i in range(2)]
+    digest = comment_digest(comments, {"author": {"name": "PrivateCreator"}}, top_n=1)
+
+    def respond(request):
+        return httpx.Response(200, json={"success": True, "data": digest})
+
+    monkeypatch.setattr(httpx, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(respond)))
+    server = build_server()
+    source = {"platform": "youtube", "post_id": "example"}
+    masked = _payload(await server.call_tool("comment_digest", source))["data"]
+    assert "Private" not in str(masked)
+    assert masked["stats"]["repeat_authors"][0]["comments"] == 2
+    assert masked["top_comments"][0]["author_ref"] == masked["others"][0]["author_ref"]
+    shown = _payload(await server.call_tool("comment_digest", {**source, "hide_authors": False}))["data"]
+    assert shown["post"]["author"] == "PrivateCreator" and shown["others"][0]["author"] == "PrivateName"
+
+
 async def test_comment_digest_preserves_unknown_and_zero_likes(monkeypatch):
     digest = comment_digest([{"content": "unknown"}, {"content": "zero", "likes": 0}])
 
@@ -152,6 +176,38 @@ async def test_comment_digest_preserves_unknown_and_zero_likes(monkeypatch):
     data = _payload(result)["data"]
     assert data["stats"]["without_likes"] == 1 and data["stats"]["likes"]["top20_share"] is None
     assert data["top_comments"][0]["likes"] == 0 and data["others"][0]["likes"] is None
+
+
+async def test_creator_tools_serve_private_library_and_tracking_without_browser(backend_url):
+    server = build_server(backend_url)
+    async with httpx.AsyncClient(base_url=backend_url) as client:
+        result = await client.post("/api/v1/library", json={
+            "kind": "report", "title": "复盘", "content": "示例字幕导出", "tags": ["剪辑"],
+        })
+        item = result.json()["data"]
+        await client.post("/api/v1/tracking", json={"platform": "youtube", "user_id": "@example"})
+    matches = _payload(await server.call_tool("search_library", {"q": "字幕", "tag": "剪辑"}))
+    assert matches["data"]["items"][0]["id"] == item["id"]
+    read = _payload(await server.call_tool("get_library_item", {"item_id": item["id"], "start": 2, "length": 2}))
+    assert read["data"]["content"] == "字幕" and read["data"]["next_start"] == 4
+    tracked = _payload(await server.call_tool("tracked_accounts", {}))
+    assert tracked["data"][0]["user_id"] == "@example"
+
+
+async def test_creator_research_tools_forward_user_limits(monkeypatch):
+    def echo(request):
+        return httpx.Response(200, json={"success": True, "path": request.url.path, "input": json.loads(request.content)})
+
+    monkeypatch.setattr(httpx, "AsyncClient", partial(httpx.AsyncClient, transport=httpx.MockTransport(echo)))
+    server = build_server()
+    for tool, route, args in [
+        ("comment_report", "/api/v1/research/report", {"url": "BVdemo", "limit": 45, "focus": ["运费"]}),
+        ("research_topics", "/api/v1/research/topics", {"keyword": "做饭", "platforms": ["youtube", "douyin"],
+                                                       "posts_per_platform": 2, "limit": 25, "max_pages": 3}),
+    ]:
+        result = _payload(await server.call_tool(tool, args))
+        assert result["path"] == route
+        assert all(result["input"][key] == value for key, value in args.items())
 
 
 async def test_search_cache_forwards_query_params(monkeypatch):
@@ -203,3 +259,42 @@ async def test_resources(backend_url):
             assert any(p["id"] == "kuaishou" for p in body["data"])
             raw = json.loads((await session.read_resource("sociallens://raw/bilibili/today")).contents[0].text)
             assert raw["data"] == []
+
+
+@pytest.mark.parametrize("mode", ["--start-backend", "--start-on-connect"])
+async def test_local_agent_startup_and_recovery(tmp_path, monkeypatch, mode):
+    from sociallens import __version__, agent_service
+
+    port = _free_port()
+    monkeypatch.setenv("SOCIALLENS_DATA_DIR", str(tmp_path / "mcp data"))
+    monkeypatch.setenv("SOCIALLENS_HEALTH_INTERVAL_MIN", "0")
+    params = StdioServerParameters(command=sys.executable,
+                                   args=["-I", "-m", "sociallens.mcp", mode, "--port", str(port)],
+                                   env={**os.environ, "SOCIALLENS_URL": "http://example.invalid"})
+    try:
+        async with stdio_client(params) as (read, write):
+            async with ClientSession(read, write) as session:
+                await session.initialize()
+                await session.list_tools()
+                expected = "offline" if mode == "--start-backend" else "ready"
+                listing = _payload(await session.call_tool("get_skill_example", {}))["data"]["skills"]
+                assert len(listing) == 5
+                for entry in listing:
+                    sample = _payload(await session.call_tool("get_skill_example", {"skill": entry["name"]}))["data"]
+                    assert sample["synthetic"] is True and sample["material"]
+                assert (await session.call_tool("get_skill_example", {"skill": "../invalid"})).is_error
+                assert agent_service.probe(port)["state"] == expected
+                first = _payload(await session.call_tool("status", {}))
+                assert first["data"]["backend_version"] == __version__
+                if mode == "--start-backend":
+                    assert agent_service.stop(port)["state"] == "offline"
+                    again = _payload(await session.call_tool("list_platforms", {}))
+                    assert "bilibili" in {p["id"] for p in again["data"]}
+    finally:
+        agent_service.stop(port)
+
+
+def test_managed_mcp_will_not_launch_for_a_remote_or_ambiguous_address():
+    for target in ("https://remote.invalid", "http://127.0.0.1:17800/path", "http://me@127.0.0.1:17800"):
+        with pytest.raises(ValueError):
+            build_server(target, start_backend=True)

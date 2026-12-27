@@ -1,0 +1,24 @@
+{
+  "url": "https://example.invalid/comments",
+  "_tab": 1,
+  "body": {
+    "success": true,
+    "code": 0,
+    "data": {
+      "has_more": false,
+      "comments": [
+        {
+          "id": "fixture-next",
+          "note_id": "demo-note",
+          "content": "第二步也可以下载吗？",
+          "like_count": "1",
+          "create_time": 1781000120000,
+          "user_info": {
+            "user_id": "account-a",
+            "nickname": "测试作者"
+          }
+        }
+      ]
+    }
+  }
+}

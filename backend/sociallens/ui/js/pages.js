@@ -1,5 +1,5 @@
 // 数据 (query history + local cache) and 任务 (collects, downloads, page tasks) pages.
-import { $, esc, J, fmtN, fmtT, fmtB, api, toast, on, act, S, store, plat, pname, logo, actionName, statusPill, taskSummary, isDebugTask, isActive, go, hashFor, exportJSON, exportCSV, exportXLSX, IC } from "./core.js";
+import { collectSummary, $, esc, J, fmtN, fmtT, fmtB, api, toast, on, act, S, store, plat, pname, logo, actionName, statusPill, taskSummary, isDebugTask, isActive, go, hashFor, exportJSON, exportCSV, exportXLSX, IC } from "./core.js";
 import { renderList, viewOf, viewSeg, setView } from "./results.js";
 import { Z } from "./i18n.js";
 
@@ -44,14 +44,15 @@ async function loadData() {
       else { const q = new URLSearchParams({ kind: DK.k, limit: String(DK.n) }); if (DK.p) q.set("platform", DK.p); dItems = (await api("/items?" + q)).data; }
       const pid = DK.p || src?.platform || null;
       const what = src ? `${dItems.length} 条 · 来自 ${fmtT(src.at)} 的${actionName(src.action)}${src.key ? "「" + src.key + "」" : ""}，按当时的顺序` : `${dItems.length} 条 · 按最近更新排序`;
-      out.innerHTML = `<section class="res"><div class="rh"><b>${{ posts: "帖子", users: "用户", comments: "评论" }[DK.k]}</b><span class="faint">${esc(what)}</span><span class="sp"></span>${viewSeg(pid, DK.k, "dView")}<button class="btn ghost sm" data-act="dExport" data-arg='"json"'>导出 JSON</button><button class="btn ghost sm" data-act="dExport" data-arg='"csv"'>导出 CSV</button><button class="btn ghost sm" data-act="dExport" data-arg='"xlsx"'>导出 Excel</button></div>${renderList(dItems, DK.k, pid, viewOf(pid, DK.k), { showPlatform: !pid })}</section>`;
+      const basis = src ? Z(" · 列表按查询时的数字显示，缺失值为 –", " · Counts at query time. Missing values show as –") : "";
+      out.innerHTML = `<section class="res"><div class="rh"><b>${{ posts: "帖子", users: "用户", comments: "评论" }[DK.k]}</b><span class="faint">${esc(what)}${basis}</span><span class="sp"></span>${viewSeg(pid, DK.k, "dView")}<button class="btn ghost sm" data-act="dExport" data-arg='"json"'>导出 JSON</button><button class="btn ghost sm" data-act="dExport" data-arg='"csv"'>导出 CSV</button><button class="btn ghost sm" data-act="dExport" data-arg='"xlsx"'>导出 Excel</button></div>${renderList(dItems, DK.k, pid, viewOf(pid, DK.k), { showPlatform: !pid })}</section>`;
     }
   } catch (e) { out.innerHTML = `<section class="res"><div class="banner bad">${esc(e.message)}</div></section>`; }
 }
 on("dView", (pid, kind, v) => { setView(pid, kind, v); loadData(); });
 on("dExport", (f) => ({ csv: exportCSV, xlsx: exportXLSX }[f] || exportJSON)(dItems, "cache"));
 on("dOpen", async (id) => {
-  try { const q = (await api(`/queries/${id}`)).data; act("showResult", { pid: q.platform, action: q.action, params: q.params || {}, items: q.items, kind: q.kind, source: `历史 #${q.id}`, at: Date.parse(q.at) }); }
+  try { const q = (await api(`/queries/${id}`)).data; act("showResult", { pid: q.platform, action: q.action, params: q.params || {}, items: q.items, kind: q.kind, source: Z(`历史 #${q.id} · 查询时的数字`, `History #${q.id} · Counts at query time`), at: Date.parse(q.at) }); }
   catch (e) { toast(e.message, true); }
 });
 
@@ -123,7 +124,7 @@ const typeOf = (t) => t.action === "collect" ? "collect" : t.action === "downloa
 const TYPE_ICON = { collect: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 0 0-14.9-4M4 13a8 8 0 0 0 14.9 4"/><path d="M4 4v4h4M20 20v-4h-4"/></svg>', download: IC.dl, query: IC.search };
 function progress(t) {
   const r = t.result || {};
-  if (t.action === "collect") { const pct = r.limit ? Math.min(100, Math.round((r.count || 0) / r.limit * 100)) : t.status === "done" ? 100 : 0; return [pct, `${r.count || 0} / ${r.limit || "?"} 条 · ${r.pages || 0} 页${r.stopped_by ? " · " + ({ limit: "够数", no_more: "到底", max_pages: "页数上限", error: "出错", cancelled: "取消" }[r.stopped_by] || r.stopped_by) : ""}`]; }
+  if (t.action === "collect") { const pct = r.limit ? Math.min(100, Math.round((r.count || 0) / r.limit * 100)) : t.status === "done" ? 100 : 0; return [pct, `${r.count || 0} / ${r.limit || "?"} 条 · ${r.pages || 0} 页${r.stopped_by ? " · " + collectSummary(r) : ""}`]; }
   if (t.action === "download") { const files = r.files || []; const done = files.filter((f) => f.status === "done").length; const b = files.reduce((a, f) => a + (f.bytes_done || 0), 0), tot = files.reduce((a, f) => a + (f.bytes_total || 0), 0); return [tot ? Math.round(b / tot * 100) : t.status === "done" ? 100 : 0, files.length ? `${done}/${files.length} 个文件 · ${fmtB(b)}${tot ? " / " + fmtB(tot) : ""}` : (r.stage || "")]; }
   return [null, ""];
 }
@@ -148,7 +149,7 @@ async function loadTasks() {
 }
 on("cancel", async (id) => { try { await api(`/tasks/${id}/cancel`, { method: "POST" }); toast("已取消"); loadTasks(); act("badges"); } catch (e) { toast(e.message, true); } });
 on("showCollect", async (id) => {
-  try { const t = (await api(`/tasks/${id}`)).data; const res = t.result || {}; const p = t.params || {}; act("showResult", { pid: t.platform, action: p.action, params: p.params || {}, items: res.items || [], kind: res.kind, source: `连续拉取 ${id} · ${res.pages || 0} 页`, at: Date.parse(t.created_at) }); }
+  try { const t = (await api(`/tasks/${id}`)).data; const res = t.result || {}; const p = t.params || {}; act("showResult", { pid: t.platform, action: p.action, params: p.params || {}, items: res.items || [], kind: res.kind, collect: true, source: `连续拉取 ${id} · ${res.pages || 0} 页 · ${collectSummary(res)}`, at: Date.parse(t.created_at) }); }
   catch (e) { toast(e.message, true); }
 });
 

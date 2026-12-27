@@ -1,13 +1,16 @@
-// Entry: icon rail, hash routing between the five pages, keyboard shortcuts, theme / language, polling.
+// Entry: icon rail, hash routing between pages, keyboard shortcuts, theme / language, polling.
 import { $, esc, J, api, toast, on, act, S, store, parseHash, IC } from "./core.js";
-import { ZH, setLang, installI18n } from "./i18n.js";
+import { showResearch } from "./research.js";
+import { icon } from "./research-common.js";
+import { Z, ZH, setLang, installI18n } from "./i18n.js";
 import { show as showSearch, refreshHeader } from "./search.js";
 import { showData, showTasks } from "./pages.js";
 import { showStatus, loadStatus, alerts } from "./status.js";
+import { showSetup, refreshSetup } from "./setup.js";
 import { showApi } from "./apidoc.js";
 import { openRoute, leaveRoute, close as closeDrawer, isOpen as drawerOpen } from "./drawer.js";
 
-const PAGES = { search: ["搜索", IC.search], data: ["数据", IC.data], tasks: ["任务", IC.tasks], status: ["状态", IC.status], api: ["接口", IC.api] };
+const PAGES = { search: ["搜索", IC.search], research: [Z("创作研究", "Research"), icon("research")], data: ["数据", IC.data], tasks: ["任务", IC.tasks], status: ["状态", IC.status], setup: [Z("安装与自检", "Setup & checks"), icon("settings")], api: ["接口", IC.api] };
 let lastSearch = store.sget("lastSearch", "#/search");
 
 // ---- theme ------------------------------------------------------------------------------------------
@@ -44,6 +47,8 @@ function setPage(page, params) {
   S.page = page; rail(); $("main").scrollTop = 0;
   document.title = `${PAGES[page][0]} · SocialLens`;
   if (page === "search") return showSearch(params);
+  if (page === "research") return showResearch(params);
+  if (page === "setup") return showSetup(params);
   if (page === "data") return showData(params);
   if (page === "tasks") return showTasks(params);
   if (page === "status") { showStatus(); loadStatus().then(showStatus).catch(() => showStatus()); return; }
@@ -58,7 +63,7 @@ function route() {
   }
   leaveRoute();
   const page = PAGES[r.page] ? r.page : "search";
-  if (S.page && page !== S.page && drawerOpen()) closeDrawer();
+  if (drawerOpen() && (page === "research" || (S.page && page !== S.page))) closeDrawer();
   if (page === "search") { lastSearch = location.hash || "#/search"; store.sset("lastSearch", lastSearch); }
   setPage(page, r.params);
 }
@@ -78,6 +83,7 @@ function mark(i) {
   return els[kb];
 }
 document.addEventListener("keydown", (e) => {
+  if (document.querySelector("dialog[open]")) return;
   const tag = document.activeElement?.tagName; const typing = /INPUT|TEXTAREA|SELECT/.test(tag) || document.activeElement?.isContentEditable;
   if (e.key === "Escape") {
     if ($("modal").classList.contains("open")) return $("modal").classList.remove("open");
@@ -87,7 +93,7 @@ document.addEventListener("keydown", (e) => {
   }
   if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
   if (document.body.classList.contains("dr-open") && $("drawer").classList.contains("full")) return;
-  if (e.key === "/") { const f = $("f-keyword") || $("f-id") || $("d-q"); if (f) { e.preventDefault(); f.focus(); f.select(); } return; }
+  if (e.key === "/") { const f = $("ck-verify")?.elements.url || $("rs-target") || $("rs-library")?.elements.q || $("f-keyword") || $("f-id") || $("d-q"); if (f) { e.preventDefault(); f.focus(); f.select(); } return; }
   if (e.key === "j" || e.key === "k") {
     const els = navEls(); const cur = els.findIndex((el) => el.classList.contains("kb"));
     const el = mark((cur < 0 ? (e.key === "j" ? -1 : 1) : cur) + (e.key === "j" ? 1 : -1));
@@ -104,7 +110,7 @@ document.addEventListener("keydown", (e) => {
 // ---- boot -----------------------------------------------------------------------------------------------
 async function poll() {
   try { await loadStatus(); } catch {}
-  rail(); refreshHeader(); badges();
+  rail(); refreshHeader(); refreshSetup(); badges();
 }
 (async () => {
   applyTheme(); rail(); installI18n();

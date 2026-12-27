@@ -8,10 +8,18 @@ from pathlib import Path
 
 import pytest
 
+from sociallens.collect import compare_count
 from sociallens.platforms.bilibili import parsers as bp
 from test_extension_link import _auth, _next_dispatch, _open
 
 FIX = Path(__file__).parent / "fixtures"
+
+
+def test_conflicting_comment_totals_and_reported_zero():
+    assert compare_count(8, 381260, 8) == "conflicting_totals"
+    assert compare_count(0, 0, 8) == "conflicting_totals"
+    assert compare_count(0, 0, 0) == "matches_reported"
+    assert compare_count(0, None, None) == "unknown"
 
 
 def _fixture(platform: str, name: str):
@@ -63,7 +71,8 @@ def test_collect_stops_at_limit_and_dedupes(client):
     assert listed and listed[0]["id"] == task["id"]
 
 
-def test_collect_ends_when_site_has_no_more(client):
+@pytest.mark.parametrize("next_cursor", [True, False])
+def test_collect_ends_when_site_has_no_more(client, next_cursor):
     raw = _fixture("bilibili", "search_posts")
     with _open(client) as ws:
         _auth(ws, actions={"bilibili": ["search_posts"]})
@@ -74,10 +83,15 @@ def test_collect_ends_when_site_has_no_more(client):
         m2 = _next_dispatch(ws)
         empty = json.loads(json.dumps(raw))
         empty["data"]["result"] = []
+        if not next_cursor:
+            empty["data"]["numPages"] = 1
         ws.send_json({"type": "task.result", "id": m2["id"], "ok": True, "payload": empty})
         done = _wait_done(client, task["id"])
     res = done["result"]
-    assert done["status"] == "done" and res["complete"] is True and res["stopped_by"] == "no_more" and res["pages"] == 2
+    assert done["status"] == "done" and res["pages"] == 2
+    assert res["stopped_by"] == ("empty_page" if next_cursor else "no_more")
+    assert res["pagination_exhausted"] is (not next_cursor)
+    assert not res["complete"] and res["count_comparison"] == "below_reported"
     assert res["count"] == len(bp.parse_search_posts(raw)["items"])
 
 

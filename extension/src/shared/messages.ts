@@ -20,7 +20,7 @@ export interface TaskError {
 // ---- backend <-> background (WebSocket) ----------------------------------
 
 export type BackendToExt =
-  | { type: "hello"; heartbeat_s: number; backend_version: string }
+  | { type: "hello"; heartbeat_s: number; backend_version: string; connection_id?: string }
   | ({ type: "task.dispatch" } & TaskSpec)
   | { type: "task.cancel"; id: string }
   | { type: "record.set"; platform: string; enabled: boolean }
@@ -31,7 +31,7 @@ export type ExtToBackend =
   | { type: "task.result"; id: string; ok: true; payload: unknown }
   | { type: "task.result"; id: string; ok: false; error: TaskError }
   | ({ type: "capture"; platform: string; task_id?: string } & Capture)
-  | { type: "tab.state"; platform: string; logged_in: boolean; tab_ids: number[] }
+  | { type: "tab.state"; platform: string; logged_in: boolean; login_required: boolean; tab_ids: number[] }
   | { type: "pong"; ts: number }
   | { type: "log"; level: "debug" | "info" | "warning" | "error"; msg: string; [k: string]: unknown };
 
@@ -65,13 +65,18 @@ export type ContentToBg =
 
 // ---- popup <-> background ------------------------------------------------
 
+export type LinkProblem = "offline" | "address" | "auth" | "unexpected" | "timeout" | "unlinked" | "custom" | "missing_actions" | "worker";
+
 export interface ExtStatus {
+  problem: LinkProblem | null;
+  seen: boolean;
+  port: number | null;
   connected: boolean;
   backendUrl: string;
   hasToken: boolean;
   backendVersion: string | null;
   lastError: string | null;
-  platforms: Record<string, { name: string; logged_in: boolean; tab_ids: number[]; recording: boolean; login_url: string; login_hint: string }>;
+  platforms: Record<string, { name: string; logged_in: boolean; login_required: boolean; tab_ids: number[]; recording: boolean; login_url: string; login_hint: string }>;
   pendingTasks: number;
   /** The platform of the tab the user is looking at, if it is one we support. */
   currentTab: { platform: string; name: string; logged_in: boolean; login_required: boolean } | null;

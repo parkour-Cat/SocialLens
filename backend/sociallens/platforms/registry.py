@@ -16,6 +16,7 @@ from .tiktok import TiktokAdapter
 from .instagram import InstagramAdapter
 from .linkedin import LinkedinAdapter
 from .toutiao import ToutiaoAdapter
+# scaffold:imports
 
 
 class PlatformRegistry:
@@ -36,4 +37,21 @@ class PlatformRegistry:
 
 
 def build_registry() -> PlatformRegistry:
-    return PlatformRegistry([SystemAdapter(), BilibiliAdapter(), XiaohongshuAdapter(), DouyinAdapter(), WeixinMpAdapter(), KuaishouAdapter(), WeixinChannelsAdapter(), YoutubeAdapter(), XAdapter(), RedditAdapter(), ZhihuAdapter(), TiktokAdapter(), InstagramAdapter(), LinkedinAdapter(), ToutiaoAdapter()])
+    return PlatformRegistry([
+        SystemAdapter(),
+        BilibiliAdapter(),
+        XiaohongshuAdapter(),
+        DouyinAdapter(),
+        WeixinMpAdapter(),
+        KuaishouAdapter(),
+        WeixinChannelsAdapter(),
+        YoutubeAdapter(),
+        XAdapter(),
+        RedditAdapter(),
+        ZhihuAdapter(),
+        TiktokAdapter(),
+        InstagramAdapter(),
+        LinkedinAdapter(),
+        ToutiaoAdapter(),
+        # scaffold:sites
+    ])

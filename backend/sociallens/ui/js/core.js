@@ -2,6 +2,27 @@
 import { ZH } from "./i18n.js";
 
 export const API = "/api/v1";
+// A completed task can still be a small sample. This also handles older saved tasks.
+export function collectSummary(r) {
+  const why = {
+    limit: ["达到条数上限", "Item limit reached"], no_more: ["未获得下一页", "No next page returned"],
+    empty_page: ["返回空页，停止翻页", "Empty page, paging stopped"],
+    max_pages: ["达到页数上限", "Page limit reached"], cached: ["遇到已缓存记录", "Cached items reached"],
+    since_time: ["达到时间范围", "Date cutoff reached"], error: ["中途出错", "Stopped on error"],
+    cancelled: ["已取消", "Cancelled"],
+  }[r.stopped_by];
+  if (!why) return "";
+  const total = r.post_total ?? r.total;
+  const parts = [why[ZH ? 0 : 1]];
+  if (r.count_comparison === "conflicting_totals") {
+    parts.push(ZH ? "详情与评论列表总数不一致" : "Post and list totals differ");
+  } else if (total != null && r.count !== total) {
+    parts.push(ZH ? `本次 ${r.count} 条，平台显示 ${total} 条` : `${r.count} read, ${total} reported`);
+  } else if (total == null && r.stopped_by === "no_more") {
+    parts.push(ZH ? "总数未知" : "Total unknown");
+  }
+  return parts.join(" · ");
+}
 export const $ = (id) => document.getElementById(id);
 export const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 /** JSON for an HTML attribute (data-arg). */
@@ -122,8 +143,17 @@ export function go(page, params, { replace = false, rest = [] } = {}) {
 
 export function saveBlob(name, text, type) { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); }
 export function exportJSON(items, name) { if (!items?.length) return toast("没有数据可导出", true); saveBlob(`${name}-${Date.now()}.json`, JSON.stringify(items, null, 2), "application/json"); }
-function flat(it) {
+// Historical tables and exports use only the numbers known at the time.
+// A missing historical value must never fall back to the latest cache.
+export function atQueryTime(it) {
+  if (!Object.hasOwn(it, "metrics_then")) return it;
+  return itemKind(it) === "comments"
+    ? { ...it, likes: it.metrics_then?.likes ?? null }
+    : { ...it, metrics: it.metrics_then ?? {} };
+}
+export function exportRow(it) {
   const k = itemKind(it);
+  it = atQueryTime(it);
   if (k === "topics") return { rank: it.rank, platform: it.platform, title: it.title, heat: it.heat, category: it.category, description: it.description, url: it.url };
   if (k === "users") return { id: it.id, platform: it.platform, name: it.name, url: it.url, followers: it.metrics?.followers, following: it.metrics?.following, posts: it.metrics?.posts, bio: it.bio, avatar_url: it.avatar_url, xsec_token: it.raw?.xsec_token };
   if (k === "comments") return { id: it.id, platform: it.platform, post_id: it.post_id, parent_id: it.parent_id, author_id: it.author?.id, author_name: it.author?.name, content: it.content, likes: it.likes, publish_time: it.publish_time };
@@ -131,7 +161,7 @@ function flat(it) {
 }
 export function exportCSV(items, name) {
   if (!items?.length) return toast("没有数据可导出", true);
-  const rows = items.map(flat); const cols = Object.keys(rows[0]);
+  const rows = items.map(exportRow); const cols = Object.keys(rows[0]);
   const cell = (v) => { const s = v == null ? "" : String(v); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   saveBlob(`${name}-${Date.now()}.csv`, "﻿" + [cols.join(","), ...rows.map((r) => cols.map((c) => cell(r[c])).join(","))].join("\r\n"), "text/csv;charset=utf-8");
 }
@@ -140,7 +170,7 @@ export function exportCSV(items, name) {
 export async function exportXLSX(items, name) {
   if (!items?.length) return toast("没有数据可导出", true);
   try {
-    const res = await fetch(API + "/export/xlsx", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: `${name}-${Date.now()}`, rows: items.map(flat) }) });
+    const res = await fetch(API + "/export/xlsx", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: `${name}-${Date.now()}`, rows: items.map(exportRow) }) });
     if (!res.ok) { let m = res.status; try { m = (await res.json()).error?.message || m; } catch {} return toast(`导出失败：${m}`, true); }
     saveBlob(`${name}-${Date.now()}.xlsx`, await res.blob(), res.headers.get("content-type"));
   } catch (e) { toast(e.message, true); }

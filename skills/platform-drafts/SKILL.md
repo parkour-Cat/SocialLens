@@ -7,6 +7,8 @@ description: Draft for 14 social platforms from source material or comments on a
 
 按用户的语言和目标平台交付文案。默认在对话内预览，用户要求时才保存本地文件。没有接入平台草稿箱。只读研究可使用已登录的 SocialLens，不代为登录、上传、发布、回复或私信。要求同步时交付可做的部分，说明尚未写入平台。
 
+试用时只取 `get_skill_example(skill="platform-drafts")` 的 `data.material` 或[随附样本](examples/demo.json)，标明虚构示例，不联网。用户只要求从关键词判断需求时用 `sociallens-topics`。若已有选题研究、`sociallens-library` 的资料核查或 `sociallens-tracking` 的历史复盘，沿用其中的编号和范围，避免重复调研。观众问题可用作开场，批注、别人的实测和指标变化不等于作者亲测。要求只用现有素材时跳过同题和账号检索。
+
 ## 先判断这次要解决什么
 
 - **发布后复盘**　用户问“上次改得有用吗”、给出实发数据或要求据此写下一篇时，先读[核对实发结果](references/post-review.md)。只要复盘就直接给结论、证据和下一步，不展开写稿流程。需要续写时把本次决定带进下一稿。

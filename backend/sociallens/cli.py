@@ -2,7 +2,7 @@
 
 Running `sociallens` with no arguments starts the backend server (backward compatible).
 Subcommands call the local REST API over HTTP (default http://127.0.0.1:17800 or SOCIALLENS_URL),
-plus offline/online `doctor` diagnostics and `skill link|unlink|status`.
+plus offline/online `doctor` diagnostics and `skill list|demo|link|unlink|status`.
 """
 
 from __future__ import annotations
@@ -18,16 +18,26 @@ from typing import Any
 
 import httpx
 
-from . import __version__
-from .config import REPO_DIR, Settings, get_settings
+from . import __version__, skill_catalog, skill_install
+from .config import Settings, get_settings
+from .digest import DIGEST_WAIT_S, mask_digest_authors
 from .download import ffmpeg_path, resolve_proxy, ytdlp_path
 
 DEFAULT_URL = "http://127.0.0.1:17800"
-SKILL_TARGETS = {"agents": ".agents/skills", "claude": ".claude/skills"}
+SKILL_TARGETS = ("agents", "codex", "claude", "openclaw")
 
 
 def _base_url(url: str | None) -> str:
     return (url or os.environ.get("SOCIALLENS_URL") or DEFAULT_URL).rstrip("/")
+
+
+def _load_digest(path: Path) -> dict:
+    if path.stat().st_size > 4 * 1024 * 1024:
+        raise ValueError("Digest exceeds 4 MB")
+    digest = json.loads(path.read_text(encoding="utf-8-sig"))
+    if not isinstance(digest, dict):
+        raise ValueError("Expected a digest object")
+    return digest
 
 
 def _api(
@@ -77,7 +87,7 @@ def _emit_md(payload: dict[str, Any]) -> str:
         lines = []
         for it in data:
             if isinstance(it, dict):
-                label = it.get("title") or (it.get("content") or "").replace("\n", " ")[:80] or it.get("name") or it.get("id") or ""
+                label = it.get("title") or (it.get("content") or "").replace("\n", " ")[:80] or it.get("name") or it.get("label") or it.get("id") or ""
                 url = it.get("url") or ""
                 likes = (it.get("metrics") or {}).get("likes") if isinstance(it.get("metrics"), dict) else it.get("likes")
                 meta = f" (likes: {likes})" if likes is not None else ""
@@ -109,93 +119,75 @@ def _print_result(rc: int, payload: dict[str, Any], fmt: str) -> int:
 
 
 def _skill_source_dir() -> Path | None:
-    d = REPO_DIR / "skills"
-    return d if d.is_dir() else None
+    return skill_catalog.source_dir()
+
+
+def _missing_skills(fmt: str) -> int:
+    return _print_result(1, {"success": False, "error": {
+        "code": "skills_missing", "message": "Bundled skills are missing or incomplete. Reinstall a matching release.",
+    }}, fmt)
 
 
 def _available_skills(src_root: Path) -> list[Path]:
-    return sorted(p for p in src_root.iterdir() if p.is_dir() and (p / "SKILL.md").is_file())
+    try:
+        return [src_root / e["name"] for e in skill_catalog.catalog(src_root).values()]
+    except (ValueError, OSError):
+        return []
 
 
-def _target_dirs(target: str, home: Path) -> dict[str, Path]:
-    keys = list(SKILL_TARGETS) if target == "all" else [target]
-    return {k: home / SKILL_TARGETS[k] for k in keys}
+def _destinations(target: str | None, home: Path | None, name: str) -> dict[str, Path]:
+    if target is not None and target != "all":
+        return {target: skill_install.destination(target, name, home)}
+    # Shared and Codex skills can be found by the same client. Avoid creating duplicates.
+    shared = skill_install.destination("agents", name, home)
+    codex = skill_install.destination("codex", name, home)
+    paths = {"codex": codex} if codex != shared and os.path.lexists(codex) else {"agents": shared}
+    paths["claude"] = skill_install.destination("claude", name, home)
+    if target == "all":
+        paths["openclaw"] = skill_install.destination("openclaw", name, home)
+    return paths
 
 
-def _skill_status(home: Path, target: str = "all") -> dict[str, Any]:
+def _skill_status(home: Path | None, target: str | None = "all") -> dict[str, Any]:
     src_root = _skill_source_dir()
-    if src_root is None:
-        return {"ok": False, "error": "skills directory not found (available from a source checkout)", "items": []}
-    skills = _available_skills(src_root)
+    skills = _available_skills(src_root) if src_root else []
+    if not skills:
+        return {"ok": False, "error": "Missing or incomplete bundled skills", "items": []}
     items = []
-    for name, tdir in _target_dirs(target, home).items():
-        for sp in skills:
-            dst = tdir / sp.name
-            if dst.is_symlink():
-                try:
-                    points_to_ours = dst.resolve() == sp.resolve()
-                except OSError:
-                    points_to_ours = False
-                state = "linked" if points_to_ours else "other_symlink"
-            elif dst.exists():
-                state = "conflict_dir"
-            else:
-                state = "missing"
+    for sp in skills:
+        for name, dst in _destinations(target, home, sp.name).items():
+            state = skill_install.state(sp, dst)
             items.append({"target": name, "skill": sp.name, "path": str(dst), "state": state})
     return {"ok": True, "source": str(src_root), "items": items}
 
 
-def _cmd_skill(action: str, target: str, home: Path, fmt: str) -> int:
+def _cmd_skill(action: str, target: str | None, home: Path | None, fmt: str, *, copy: bool = False) -> int:
     src_root = _skill_source_dir()
-    if src_root is None:
-        return _print_result(1, {"success": False, "error": {"code": "not_found", "message": "skills directory not found (requires a source checkout)"}}, fmt)
-    skills = _available_skills(src_root)
+    skills = _available_skills(src_root) if src_root else []
+    if not src_root or not skills:
+        return _missing_skills(fmt)
     if action == "status":
         return _print_result(0, {"success": True, "data": _skill_status(home, target)}, fmt)
 
     results = []
-    has_conflict = False
-    for name, tdir in _target_dirs(target, home).items():
-        if action == "link":
-            tdir.mkdir(parents=True, exist_ok=True)
-        for sp in skills:
-            dst = tdir / sp.name
-            if action == "link":
-                if dst.is_symlink():
-                    try:
-                        same = dst.resolve() == sp.resolve()
-                    except OSError:
-                        same = False
-                    if same:
-                        results.append({"target": name, "skill": sp.name, "path": str(dst), "action": "unchanged"})
-                    else:
-                        has_conflict = True
-                        results.append({"target": name, "skill": sp.name, "path": str(dst), "action": "conflict_symlink"})
-                elif dst.exists():
-                    has_conflict = True
-                    results.append({"target": name, "skill": sp.name, "path": str(dst), "action": "conflict_exists"})
-                else:
-                    dst.symlink_to(sp.resolve())
-                    results.append({"target": name, "skill": sp.name, "path": str(dst), "action": "linked"})
-            elif action == "unlink":
-                if dst.is_symlink():
-                    try:
-                        same = dst.resolve() == sp.resolve()
-                    except OSError:
-                        same = False
-                    if same:
-                        dst.unlink()
-                        results.append({"target": name, "skill": sp.name, "path": str(dst), "action": "unlinked"})
-                    else:
-                        results.append({"target": name, "skill": sp.name, "path": str(dst), "action": "skipped_other_symlink"})
-                elif dst.exists():
-                    results.append({"target": name, "skill": sp.name, "path": str(dst), "action": "skipped_real_dir"})
-                else:
-                    results.append({"target": name, "skill": sp.name, "path": str(dst), "action": "absent"})
-    payload = {"success": not has_conflict, "data": {"results": results}}
-    if has_conflict:
-        payload["error"] = {"code": "conflict", "message": "refused to overwrite existing non-matching paths"}
-    return _print_result(1 if has_conflict else 0, payload, fmt)
+    copy = copy or src_root.name == "_skills"
+    for sp in skills:
+        for name, dst in _destinations(target, home, sp.name).items():
+            row = {"target": name, "skill": sp.name, "path": str(dst)}
+            try:
+                result = skill_install.install(sp, dst, copy=copy, refresh=True) if action == "link" else skill_install.uninstall(sp, dst)
+            except (OSError, ValueError) as exc:
+                result = "failed"
+                row["reason"] = str(exc)
+            results.append({**row, "action": result})
+    failed = any(r["action"] == "failed" for r in results)
+    conflict = any(r["action"].startswith("conflict_") for r in results)
+    payload = {"success": not (failed or conflict), "data": {"results": results}}
+    if failed:
+        payload["error"] = {"code": "install_error", "message": "Could not update one or more skills. See results."}
+    elif conflict:
+        payload["error"] = {"code": "conflict", "message": "Existing or modified files were preserved. Check skill status before relinking."}
+    return _print_result(int(failed or conflict), payload, fmt)
 
 
 # ---- doctor ------------------------------------------------------------------
@@ -203,7 +195,6 @@ def _cmd_skill(action: str, target: str, home: Path, fmt: str) -> int:
 
 def run_doctor(base_url: str, settings: Settings | None = None, home: Path | None = None) -> dict[str, Any]:
     s = settings or get_settings()
-    h = home or Path.home()
     checks: list[dict[str, Any]] = []
 
     # 1. Backend connectivity + extension status
@@ -230,12 +221,22 @@ def run_doctor(base_url: str, settings: Settings | None = None, home: Path | Non
                 "logged_in_platforms": logged_in_count,
                 "total_platforms": len(platforms),
                 "warnings": warnings,
+                "download_url": ext.get("download_url"),
                 "diagnosis": diag,
             })
         else:
             checks.append({"name": "backend", "status": "fail", "url": base_url, "http_status": hr.status_code})
     except httpx.HTTPError as e:
         checks.append({"name": "backend", "status": "warn", "url": base_url, "error": str(e), "hint": "Start the backend with `sociallens serve`."})
+
+    if backend_ok:
+        rc, actions = _api(base_url, "GET", "/api/v1/health/actions", timeout_s=5)
+        if not rc:
+            counts = actions["data"]["summary"]
+            checks.append({
+                "name": "actions", "status": "warn" if counts["ok"] < counts["total"] else "ok",
+                "summary": counts, "guide": f"{base_url.rstrip('/')}/ui/#/setup",
+            })
 
     # 2. SQLite WAL & FTS5 status
     if s.db_path.exists():
@@ -283,7 +284,7 @@ def run_doctor(base_url: str, settings: Settings | None = None, home: Path | Non
     })
 
     # 5. Skill links
-    sk = _skill_status(h, "all")
+    sk = _skill_status(home, "all")
     checks.append({
         "name": "skills",
         "status": "ok" if sk.get("ok") else "warn",
@@ -291,7 +292,7 @@ def run_doctor(base_url: str, settings: Settings | None = None, home: Path | Non
     })
 
     has_fail = any(c["status"] == "fail" for c in checks)
-    return {"ok": not has_fail, "backend_online": backend_ok, "version": __version__, "checks": checks}
+    return {"ok": not has_fail, "backend_online": backend_ok, "base_url": base_url.rstrip("/"), "version": __version__, "checks": checks}
 
 
 def _render_doctor_human(report: dict[str, Any]) -> str:
@@ -303,6 +304,9 @@ def _render_doctor_human(report: dict[str, Any]) -> str:
             detail = f"{c.get('url')} v{c['version']}" if c["status"] == "ok" else str(c.get("error") or c.get("http_status"))
         elif name == "extension":
             detail = f"online={c['online']} v={c.get('version')} logged_in={c.get('logged_in_platforms')}/{c.get('total_platforms')} warnings={len(c.get('warnings') or [])}"
+        elif name == "actions":
+            counts = c["summary"]
+            detail = " ".join(f"{key}={count}" for key, count in counts.items()) + f"  {c['guide']}"
         elif name == "sqlite":
             detail = f"{c.get('path')} journal={c.get('journal_mode', 'n/a')} items={c.get('items', 0)} fts={c.get('items_fts', 'n/a')}"
         elif name == "token":
@@ -310,11 +314,16 @@ def _render_doctor_human(report: dict[str, Any]) -> str:
         elif name == "tools":
             detail = f"ffmpeg={'yes' if c.get('ffmpeg') else 'no'} yt-dlp={'yes' if c.get('yt_dlp') else 'no'} proxy={c.get('proxy') or 'none'}"
         elif name == "skills":
-            linked = sum(1 for x in c.get("links") or [] if x.get("state") == "linked")
-            detail = f"linked={linked}/{len(c.get('links') or [])}"
+            linked = sum(1 for x in c.get("links") or [] if x.get("state") in {"linked", "copied"})
+            detail = f"installed={linked}/{len(c.get('links') or [])}"
         else:
             detail = ""
         lines.append(f"  [{mark}] {name}: {detail}")
+        if name == "extension":
+            for warning in c["warnings"]:
+                lines.append(f"    {warning.get('hint', warning.get('code'))}")
+            if c["status"] != "ok" and c.get("download_url"):
+                lines.append(f"    Matching extension: {report['base_url']}{c['download_url']}")
     return "\n".join(lines)
 
 
@@ -323,6 +332,7 @@ def _render_doctor_human(report: dict[str, Any]) -> str:
 
 def _build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="sociallens", description="SocialLens local social media gateway CLI")
+    p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     p.add_argument("--url", default=None, help="Backend URL (default: SOCIALLENS_URL or http://127.0.0.1:17800)")
     p.add_argument("-f", "--format", choices=("json", "md"), default=None, dest="fmt", help="Output format")
     sub = p.add_subparsers(dest="command")
@@ -331,10 +341,41 @@ def _build_parser() -> argparse.ArgumentParser:
     sv.add_argument("--host", default=None)
     sv.add_argument("--port", type=int, default=None)
 
+    from .agent_service import DEFAULT_PORT, port_number
+
+    agent = sub.add_parser("agent", help="Set up Agent tools and manage the local service")
+    actions = agent.add_subparsers(dest="agent_action", required=True)
+    for action, help_text in (
+        ("start", "Start or reuse this version on 127.0.0.1"),
+        ("stop", "Ask an idle Agent-managed service to stop"),
+        ("setup", "Configure the chosen Agent, install skills and start the service"),
+        ("check", "Report local service, browser, sign-in and optional Agent configuration"),
+    ):
+        command = actions.add_parser(action, help=help_text)
+        command.add_argument("--port", type=port_number, default=DEFAULT_PORT)
+        command.add_argument("--json", action="store_true", help="JSON output (default)")
+        if action in ("setup", "check"):
+            command.add_argument("--client", choices=("codex", "claude", "openclaw", "other"), required=action == "setup")
+        if action == "setup":
+            command.add_argument("--start-on-connect", action="store_true", help="Start when MCP connects instead of on first tool use")
+
+    desktop = sub.add_parser("desktop", help="Start or reuse the local server and open the setup guide")
+    desktop.add_argument("--auto-update", action="store_true", help="Check and install a stable desktop release before starting")
+    update = sub.add_parser("update", help="Check for a stable desktop release without changing the current installation")
+    change = update.add_mutually_exclusive_group()
+    change.add_argument("--apply", action="store_true", help="Install into an isolated directory for the next desktop launch")
+    change.add_argument("--rollback", action="store_true", help="Use the previous desktop version on the next launch")
+
     doc = sub.add_parser("doctor", help="Check backend, extension, SQLite WAL/FTS5, token perms, ffmpeg/yt-dlp, proxy, and skills")
     doc.add_argument("--json", action="store_true", help="Output JSON report")
 
     sub.add_parser("status", help="Show backend, extension, login, and queue status")
+    checks = sub.add_parser("checks", help="List local action results or verify a post with fresh reads")
+    selection = checks.add_mutually_exclusive_group()
+    selection.add_argument("--platform", help="Show only this platform")
+    selection.add_argument("--verify", metavar="URL", help="Read this post and its comments, including one continuation")
+    checks.add_argument("--keyword", default="", help="Also check keyword search with --verify")
+    checks.add_argument("--no-next", action="store_true", help="Skip the second page of comments with --verify")
     sub.add_parser("platforms", help="List registered platforms and capabilities")
 
     res = sub.add_parser("resolve", help="Resolve a post/user link or share short link")
@@ -349,6 +390,7 @@ def _build_parser() -> argparse.ArgumentParser:
     srch.add_argument("--type", choices=("post", "user"), default="post")
     srch.add_argument("--cursor", default=None)
     srch.add_argument("--order", default=None)
+    srch.add_argument("-f", "--format", choices=("json", "md"), dest="fmt", default=argparse.SUPPRESS)
 
     post = sub.add_parser("post", help="Get post detail")
     post.add_argument("platform")
@@ -370,6 +412,32 @@ def _build_parser() -> argparse.ArgumentParser:
     dg.add_argument("--mode", type=int, default=None)
     dg.add_argument("--xsec-token", default=None)
     dg.add_argument("--no-post", action="store_true")
+    dg.add_argument("--hide-authors", action="store_true", help="Clear display names in the preview. Text and URLs stay visible.")
+
+    report = sub.add_parser("report", help="Analyze a post link or a saved comment digest")
+    source = report.add_mutually_exclusive_group(required=True)
+    source.add_argument("link", nargs="?", help="Full post link, short link or BV id")
+    source.add_argument("--digest", type=Path, help="Read a SocialLens digest JSON file instead of opening a site")
+    topics = sub.add_parser("topics", help="Compare comments on the same topic across platforms")
+    topics.add_argument("keyword")
+    sites = topics.add_mutually_exclusive_group()
+    sites.add_argument("--platforms", help="Up to four comma-separated site ids")
+    sites.add_argument("--digests", nargs="+", type=Path, help="Compare 2–12 different saved digests offline")
+    topics.add_argument("--posts-per-platform", type=int, choices=(1, 2, 3), default=1)
+    for command, limit, pages in ((report, 200, 20), (topics, 40, 2)):
+        command.add_argument("--limit", type=int, default=limit, help="Max comments per post")
+        command.add_argument("--max-pages", type=int, default=pages)
+        command.add_argument("--focus", action="append", default=[], help="Optional focus term, repeat up to 8 times")
+
+    library = sub.add_parser("library", help="Search explicit saves or read one saved item")
+    library.add_argument("--id", type=int, help="Read one item by its library id")
+    for field in ("q", "kind", "tag", "platform"):
+        library.add_argument("--" + field)
+    library.add_argument("--limit", type=int, default=20)
+    library.add_argument("--offset", type=int, default=0)
+    tracking = sub.add_parser("tracking", help="Read tracked accounts or their history without requesting a check")
+    tracking.add_argument("--id", type=int, help="Tracked account id")
+    tracking.add_argument("--checks", type=int, default=3, help="Most recent checks, up to 30")
 
     tr = sub.add_parser("transcript", help="Fetch video subtitles / transcript")
     tr.add_argument("platform")
@@ -389,9 +457,12 @@ def _build_parser() -> argparse.ArgumentParser:
     ca.add_argument("--limit", type=int, default=50)
     ca.add_argument("--offset", type=int, default=0)
 
-    sk = sub.add_parser("skill", help="Manage Agent skill symlinks")
-    sk.add_argument("skill_action", choices=("link", "unlink", "status"))
-    sk.add_argument("--target", choices=("agents", "claude", "all"), default="all")
+    sk = sub.add_parser("skill", help="Manage agent skills")
+    sk.add_argument("skill_action", choices=("list", "demo", "link", "unlink", "status"))
+    sk.add_argument("skill_name", nargs="?", help="Bundled skill name for demo")
+    sk.add_argument("--lang", choices=("zh", "en"), default="zh", help="Language of the task or prompts")
+    sk.add_argument("--target", choices=(*SKILL_TARGETS, "all"), help="Default: agents and claude")
+    sk.add_argument("--copy", action="store_true", help="Install a managed copy instead of a symlink")
     sk.add_argument("--home", default=None, help="Override home directory")
     return p
 
@@ -416,6 +487,31 @@ def main(argv: list[str] | None = None) -> int:
     fmt = args.fmt or "json"
     base = _base_url(args.url)
 
+    if cmd == "agent":
+        from .agent import run_agent
+
+        if args.url is not None:
+            parser.error("agent uses 127.0.0.1 only. Use --port to choose the local port.")
+        source = _skill_source_dir() if getattr(args, "client", None) else None
+        report = run_agent(args.agent_action, args.port, getattr(args, "client", None),
+                           _available_skills(source) if source else [], getattr(args, "start_on_connect", False))
+        return _print_result(int(not report["success"]), report, fmt)
+
+    if cmd == "desktop":
+        from .desktop import launch
+
+        return launch(get_settings(), args.auto_update)
+
+    if cmd == "update":
+        from . import updates
+
+        try:
+            home = updates.root()
+            data = {"selected": updates.rollback(home)} if args.rollback else updates.check(home, apply=args.apply)
+            return _print_result(0, {"success": True, "data": data}, fmt)
+        except (updates.UpdateError, OSError) as exc:
+            return _print_result(1, {"success": False, "error": {"code": "update_failed", "message": str(exc)}}, fmt)
+
     if cmd == "serve":
         import uvicorn
 
@@ -432,9 +528,36 @@ def main(argv: list[str] | None = None) -> int:
         return 0 if report["ok"] else 1
 
     if cmd == "skill":
-        return _cmd_skill(args.skill_action, args.target, Path(args.home) if args.home else Path.home(), fmt)
+        if args.skill_action in ("list", "demo"):
+            try:
+                if (args.skill_action == "demo") != bool(args.skill_name):
+                    raise skill_catalog.InvalidSkill("A skill name is required only for demo")
+                data = skill_catalog.example(args.skill_name, args.lang)
+            except skill_catalog.InvalidSkill:
+                return _print_result(1, {"success": False, "error": {
+                    "code": "invalid_skill", "message": "Use skill list, then skill demo <name> from that list.",
+                }}, fmt)
+            except (OSError, ValueError):
+                return _missing_skills(fmt)
+            return _print_result(0, {"success": True, "data": data}, fmt)
+        if args.skill_name is not None:
+            return _print_result(1, {"success": False, "error": {
+                "code": "invalid_skill", "message": "Only skill demo accepts a skill name.",
+            }}, fmt)
+        return _cmd_skill(args.skill_action, args.target, Path(args.home) if args.home else None, fmt, copy=args.copy)
 
-    if cmd == "status":
+    if cmd == "checks":
+        if args.verify:
+            rc, payload = _api(base, "POST", "/api/v1/health/verify", timeout_s=420,
+                               body={"url": args.verify, "keyword": args.keyword, "check_next": not args.no_next})
+            if not rc:
+                _print_result(rc, payload, fmt)
+                return int(any(r["state"] != "ok" for r in payload["data"]["checks"]))
+        else:
+            if args.keyword or args.no_next:
+                parser.error("--keyword and --no-next require --verify")
+            rc, payload = _api(base, "GET", "/api/v1/health/actions", params={"platform": args.platform})
+    elif cmd == "status":
         rc, payload = _api(base, "GET", "/api/v1/status")
     elif cmd == "platforms":
         rc, payload = _api(base, "GET", "/api/v1/platforms")
@@ -455,10 +578,48 @@ def main(argv: list[str] | None = None) -> int:
         params = {"limit": args.limit, "max_pages": args.max_pages, "mode": args.mode, "include_post": "false" if args.no_post else "true"}
         if args.platform:
             params["xsec_token"] = args.xsec_token
-            rc, payload = _api(base, "GET", f"/api/v1/{args.platform}/posts/{args.target}/comments/digest", params=params, timeout_s=360.0)
+            rc, payload = _api(base, "GET", f"/api/v1/{args.platform}/posts/{args.target}/comments/digest", params=params, timeout_s=DIGEST_WAIT_S + 240.0)
         else:
             params["url"] = args.target
-            rc, payload = _api(base, "GET", "/api/v1/comments/digest", params=params, timeout_s=360.0)
+            rc, payload = _api(base, "GET", "/api/v1/comments/digest", params=params, timeout_s=DIGEST_WAIT_S + 240.0)
+        if args.hide_authors and rc == 0:
+            mask_digest_authors(payload.get("data"))
+    elif cmd in ("report", "topics"):
+        route = cmd
+        body = {"focus": args.focus}
+        if cmd == "topics":
+            body["keyword"] = args.keyword
+        try:
+            if cmd == "report" and args.digest:
+                body["digest"] = _load_digest(args.digest)
+            elif cmd == "topics" and args.digests:
+                if not 2 <= len(args.digests) <= 12:
+                    raise ValueError("Expected 2–12 different posts")
+                route = "compare"
+                body["digests"] = [_load_digest(path) for path in args.digests]
+            else:
+                body.update(limit=args.limit, max_pages=args.max_pages)
+                if cmd == "report":
+                    body["url"] = args.link
+                else:
+                    body["posts_per_platform"] = args.posts_per_platform
+                    if args.platforms:
+                        body["platforms"] = [s.strip() for s in args.platforms.split(",")]
+        except (OSError, ValueError) as e:
+            return _print_result(1, {"success": False, "error": {"code": "bad_request", "message": str(e)}}, fmt)
+        timeout = 240.0 + DIGEST_WAIT_S * body.get("posts_per_platform", 1)
+        rc, payload = _api(base, "POST", f"/api/v1/research/{route}", body=body, timeout_s=timeout)
+    elif cmd == "library":
+        if args.id is not None:
+            rc, payload = _api(base, "GET", f"/api/v1/library/{args.id}")
+        else:
+            keys = ("q", "kind", "tag", "platform", "limit", "offset")
+            rc, payload = _api(base, "GET", "/api/v1/library", params={key: getattr(args, key) for key in keys})
+    elif cmd == "tracking":
+        if args.id is not None:
+            rc, payload = _api(base, "GET", f"/api/v1/tracking/{args.id}", params={"checks": args.checks})
+        else:
+            rc, payload = _api(base, "GET", "/api/v1/tracking")
     elif cmd == "transcript":
         rc, payload = _api(base, "GET", f"/api/v1/{args.platform}/posts/{args.post_id}/transcript", params={"lang": args.lang, "cid": args.cid})
     elif cmd == "cache":

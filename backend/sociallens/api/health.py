@@ -2,14 +2,38 @@
 
 from __future__ import annotations
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from fastapi import APIRouter, Request
 
 from ..known_issues import KNOWN_ISSUES
 from ..models.errors import ErrorCode, SocialLensError
 from .deps import ok, state
+from .resolve import resolve_link
 
 router = APIRouter(tags=["health"])
+
+
+@router.get("/health/actions")
+async def action_health(request: Request, platform: str | None = None):
+    """Local action evidence. First pages, continuation pages and single objects are tracked separately."""
+    st = state(request)
+    if platform is not None and platform not in st.registry.ids():
+        raise SocialLensError(ErrorCode.UNKNOWN_PLATFORM, "Unknown platform")
+    return ok(st.tasks.evidence.summary(platform))
+
+
+class VerifyBody(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+    keyword: str = Field(default="", max_length=100)
+    check_next: bool = True
+
+
+@router.post("/health/verify")
+async def verify_actions(request: Request, body: VerifyBody):
+    """Check one post, its comments and optionally a second page and keyword search. Counts only."""
+    st = state(request)
+    target = await resolve_link(body.url, st.downloads.proxy)
+    return ok(await st.health.verifier.verify(target, body.keyword.strip(), body.check_next))
 
 
 @router.get("/health/platforms")

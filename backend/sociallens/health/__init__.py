@@ -31,6 +31,7 @@ from ..platforms.registry import PlatformRegistry
 from ..storage.db import Database
 from ..tasks.manager import TaskManager
 from ..ws.hub import ExtensionHub
+from .verify import ActionVerifier
 
 log = get_logger("health")
 
@@ -91,6 +92,7 @@ class HealthManager:
     def __init__(self, registry: PlatformRegistry, tasks: TaskManager, hub: ExtensionHub, db: Database, interval_min: float, traces: Any = None) -> None:
         self.registry = registry
         self.tasks = tasks
+        self.verifier = ActionVerifier(tasks)
         self.hub = hub
         self.db = db
         self.traces = traces

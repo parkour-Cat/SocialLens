@@ -1,3 +1,5 @@
+import { classify, examples, exampleText, isExample, issueText, makePrompt, manualSteps, releasePage,
+  type Client, type Connection, type Intent, type Example } from "./onboarding";
 import { PLATFORM_ICONS } from "../shared/icons";
 import type { ExtStatus, PopupToBg } from "../shared/messages";
 
@@ -33,6 +35,15 @@ const LANG: "zh" | "en" = (() => {
   return ui.startsWith("zh") ? "zh" : "en";
 })();
 const EN: Record<string, string> = {
+  "通用 Agent": "Any local Agent", "其他 Agent": "Other Agent", "预览提示词": "Preview prompt",
+  "插件已连接本机服务": "Local service connected", "配置 Agent": "Connect an Agent",
+  "粘贴到本机 Agent，让它完成配置": "Paste into an Agent running on this computer",
+  "保持浏览器打开，连接后回到这里": "Keep your browser open. Return here when connected",
+  "正在检查本机服务…": "Checking the local service…", "打开工作台": "Open workspace", "重新检测": "Check again",
+  "手动安装": "Manual setup", "查看同版发布包 ↗": "Matching release ↗", "安装 uv ↗": "Install uv ↗", "平台连接": "Sites",
+  "备用令牌（通常留空，请勿发给 Agent）": "Fallback token (normally blank, never share with your Agent)",
+  "选择任务": "Choose a task", "选择 Agent": "Choose an Agent", "提示词": "Agent prompt",
+  "资料来源": "Source", "我的任务": "My task", "虚构演示": "Demo",
   "已连接": "connected", "当前页面": "Current page", "页": "tabs", "无法联系 background": "Cannot reach the background script", "登录后后端才能使用这个页面": "Sign in first, then the backend can use this page",
   "连接中…": "Connecting…", "打开控制台": "Open console", "重连": "Reconnect", "高级设置": "Advanced", "后端地址": "Backend address", "留空即可": "leave empty", "保存并连接": "Save and connect",
   "Token（通常不需要，仅当后端提示扩展 ID 不匹配时填 data/token 的内容）": "Token (normally not needed; only when the backend reports an extension id mismatch, paste the content of data/token)",
@@ -44,6 +55,9 @@ const t = (s: string): string => (LANG === "en" ? (EN[s] ?? s) : s);
 function translateStatic(): void {
   if (LANG !== "en") return;
   document.documentElement.lang = "en";
+  for (const element of document.querySelectorAll("[aria-label]")) {
+    element.setAttribute("aria-label", t(element.getAttribute("aria-label") || ""));
+  }
   const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const k = (n.nodeValue ?? "").trim();
@@ -90,18 +104,156 @@ function consoleUrl(backendUrl: string): string {
   }
 }
 
+const Z = (zh: string, en: string) => LANG === "zh" ? zh : en;
+const version = chrome.runtime.getManifest().version;
+const intentSelect = $<HTMLSelectElement>("intent");
+const clientSelect = $<HTMLSelectElement>("client");
+const demo = $<HTMLInputElement>("demo");
+const promptBox = $<HTMLTextAreaElement>("prompt");
+const copy = $<HTMLButtonElement>("copy");
+const preview = $<HTMLDetailsElement>("preview");
+const manual = $("manual");
+const reconnect = $<HTMLButtonElement>("reconnect");
+let current: Connection | null = null;
+let currentDefault: Intent | null = null;
+const labels: Record<Exclude<Intent, Example>, [string, string]> = {
+  install: [Z("安装与配置", "Set up"), Z("复制安装提示词", "Copy setup prompt")],
+  start: [Z("启动服务", "Start service"), Z("复制启动提示词", "Copy start prompt")],
+  upgrade: [Z("升级后台", "Upgrade server"), Z("复制升级提示词", "Copy upgrade prompt")],
+  extension: [Z("更新插件", "Update extension"), Z("复制更新提示词", "Copy update prompt")],
+  configure: [Z("配置 Agent", "Connect Agent"), Z("复制配置提示词", "Copy connection prompt")],
+  repair: [Z("诊断与修复", "Troubleshoot"), Z("复制修复提示词", "Copy repair prompt")],
+};
+try {
+  const saved = localStorage.getItem("sl_agent");
+  if (Array.from(clientSelect.options).some(o => o.value === saved)) clientSelect.value = saved!;
+} catch { /* the default will work without local storage */ }
+
+function updatePrompt() {
+  if (!current) return;
+  const intent = intentSelect.value as Intent;
+  const prompt = makePrompt(intent, clientSelect.value as Client, current, version, LANG, demo.checked);
+  if (promptBox.value !== prompt) {
+    promptBox.value = prompt;
+    $("notice").textContent = "";
+  }
+  const task = isExample(intent);
+  clientSelect.hidden = task;
+  $("source-mode").hidden = !task;
+  $("task-hint").hidden = !task;
+  if (task) {
+    $("task-hint").textContent = demo.checked ? exampleText(intent, LANG).demo
+      : Z("把提示词粘贴给 Agent。还没有素材？试试虚构演示。", "Paste the prompt into your Agent. No material yet? Try a demo.");
+    $("copy-label").textContent = demo.checked ? Z("复制演示提示词", "Copy demo prompt") : Z("复制任务提示词", "Copy task prompt");
+  } else {
+    $("copy-label").textContent = labels[intent][1];
+  }
+  $("agent-help").hidden = currentDefault !== "example" || intent === "configure";
+}
+intentSelect.onchange = updatePrompt;
+$("source-mode").onchange = updatePrompt;
+$("configure").onclick = () => {
+  intentSelect.value = "configure";
+  updatePrompt();
+  clientSelect.focus();
+};
+clientSelect.onchange = () => {
+  try { localStorage.setItem("sl_agent", clientSelect.value); } catch { /* optional preference */ }
+  updatePrompt();
+};
+copy.onclick = async () => {
+  const value = promptBox.value;
+  if (!value) return;
+  try {
+    await navigator.clipboard.writeText(value);
+    if (promptBox.value === value) $("notice").textContent = Z("已复制，粘贴到本机 Agent 对话中即可。", "Copied. Paste it into a local Agent chat.");
+  } catch {
+    preview.open = true;
+    promptBox.focus();
+    promptBox.select();
+    $("notice").textContent = Z("请手动复制下方已选中的提示词。", "Copy the selected prompt manually.");
+  }
+};
+
+function showManual(show: boolean) {
+  manual.hidden = !show;
+  $("manual-toggle").setAttribute("aria-expanded", String(show));
+}
+$("manual-toggle").onclick = () => showManual(manual.hidden);
+
+function showAssistant(state: Connection) {
+  const intent = classify(state, version);
+  const ready = intent === "example";
+  const titles: Partial<Record<Intent, string>> = {
+    install: Z("让 Agent 帮你完成安装", "Let your Agent finish setup"),
+    start: Z("让 Agent 启动本机服务", "Restart your local service"),
+    upgrade: Z("后台需要升级", "Update your server"),
+    extension: Z("请更新浏览器插件", "Update the extension"),
+    repair: issueText(state.problem, LANG) || Z("需要检查连接", "Check the connection"),
+    configure: Z("配置 Agent", "Connect an Agent"), example: Z("已就绪", "Ready"),
+  };
+  const descriptions: Partial<Record<Intent, string>> = {
+    install: Z("暂未连接本机服务。复制下面的提示词，交给能在这台电脑上运行命令的 Agent。它会先检查已有安装。", "No local connection yet. Copy the prompt to an Agent that can run commands on this computer. It will check for an existing installation first."),
+    start: Z("这台电脑曾连接成功。先让 Agent 找到并启动已有服务，已有数据会保留。", "This browser connected before. Ask your Agent to locate and start your existing installation."),
+    upgrade: Z("插件版本较新。让 Agent 核对版本并升级本机服务。", "Your extension is newer. Ask your Agent to check and upgrade the server."),
+    extension: Z("本机服务版本较新。请从原渠道更新插件，再重新检测。", "Your server is newer. Update the extension from its original source and check again."),
+    repair: state.problem === "worker" ? Z("请重新打开插件或在扩展管理页重新加载。", "Reopen the popup or reload the extension.")
+      : Z("先点「重新检测」。如果仍未连接，将修复提示词交给本机 Agent 排查。", "Choose Check again. If the problem persists, give the repair prompt to your local Agent."),
+  };
+  current = state;
+  if (intent !== currentDefault) {
+    const choices: Intent[] = [intent, "repair"];
+    if (ready) choices.splice(1, 0, ...examples, "configure");
+    if (intent === "install" || intent === "start") choices.push("start", "install");
+    intentSelect.replaceChildren(...[...new Set(choices)].map(key =>
+      new Option(isExample(key) ? exampleText(key, LANG).title : labels[key][0], key)));
+    currentDefault = intent;
+    intentSelect.disabled = intentSelect.length === 1;
+    preview.open = false;
+    showManual(false);
+    $("notice").textContent = "";
+  }
+  $("loading").hidden = true;
+  $("assistant").hidden = false;
+  $("welcome").textContent = titles[intent] || "";
+  const pair = (intent === "upgrade" || intent === "extension")
+    ? Z(`插件 v${version}，后台 v${state.backendVersion}。`, `Extension v${version}, service v${state.backendVersion}. `) : "";
+  $("explain").textContent = pair + (descriptions[intent] || "");
+  $("intro").hidden = ready;
+  $("next").hidden = state.connected || intent === "repair";
+  $("privacy").textContent = Z("只在点击时复制，不含网页内容、账号或令牌。", "Copied only on request. No page data, accounts or tokens.");
+  $("open").hidden = !state.connected;
+  $("sites").hidden = !state.connected;
+  const canInstall = state.port != null && (intent === "install" || intent === "start");
+  $("manual-toggle").hidden = !canInstall;
+  if (canInstall) {
+    $("manual-text").textContent = Z("已安装请直接用第二行。首次安装需先装 uv，并确认下方版本已发布。", "Already installed? Use only the second line. Otherwise install uv and confirm the matching release is available first.");
+    $("commands").textContent = manualSteps(version, state.port);
+    $<HTMLAnchorElement>("release").href = releasePage(version);
+  } else showManual(false);
+  const conn = $("conn");
+  const level = ready ? "ok" : state.connected || intent === "repair" ? "warn" : "neutral";
+  conn.className = `pill ${level}`;
+  const dot = document.createElement("span");
+  dot.className = `dot ${level}`;
+  conn.replaceChildren(dot, state.connected ? `${ready ? t("已连接") : Z("待检查","Check")} · v${version}` : Z("未连接", "Offline"));
+  updatePrompt();
+}
+
 function render(s: ExtStatus): void {
   // Only touch the DOM when something changed: rebuilding the list every poll makes it flicker.
   const key = JSON.stringify(s);
   if (key === lastRendered) return;
   lastRendered = key;
-  const conn = $("conn");
-  conn.className = `pill ${s.connected ? "ok" : "bad"}`;
-  conn.innerHTML = `<span class="dot ${s.connected ? "ok" : "bad"}"></span>${s.connected ? `${t("已连接")} · v${s.backendVersion ?? "?"}` : t("后端未启动")}`;
+  showAssistant(s);
+  const sites = Object.values(s.platforms);
+  const signedIn = sites.filter(p => p.logged_in).length;
+  const publicSites = sites.filter(p => !p.logged_in && !p.login_required).length;
+  $("site-count").textContent = Z(`${signedIn} 个已登录 · ${publicSites} 个公开可读`, `${signedIn} signed in · ${publicSites} public`);
 
   // the tab the user is looking at
   const cur = $("current");
-  if (s.currentTab) {
+  if (s.currentTab && s.connected) {
     cur.hidden = false;
     const holder = $("cur-logo");
     holder.replaceWith(Object.assign(logoEl(s.currentTab.platform, true), { id: "cur-logo" }));
@@ -114,17 +266,11 @@ function render(s: ExtStatus): void {
   // things that need the user: paused queues, lost backend
   const alerts = $("alerts");
   alerts.innerHTML = "";
-  if (s.lastError && !s.connected) {
-    const a = document.createElement("div");
-    a.className = "alert bad";
-    a.innerHTML = `<span class="dot bad"></span><span>${s.lastError}</span>`;
-    alerts.appendChild(a);
-  }
   for (const q of s.alerts ?? []) {
     const a = document.createElement("div");
     a.className = "alert";
     const mins = Math.ceil(q.paused_for_s / 60);
-    a.innerHTML = `<span class="dot warn"></span><span>${LANG === "en" ? `${t(q.name)} queue paused, ${mins} min left. Handle the captcha on the page, then resume.` : `${q.name} 队列已暂停，还剩 ${mins} 分钟。先在页面里处理验证码，再恢复。`}</span>`;
+    a.textContent = Z(`${q.name} 已暂停，还剩 ${mins} 分钟。请在网页完成验证再恢复。`, `${t(q.name)} paused for ${mins} min. Complete verification before resuming.`);
     const btn = document.createElement("button");
     btn.className = "small";
     btn.textContent = t("恢复");
@@ -144,14 +290,14 @@ function render(s: ExtStatus): void {
     el.className = "plat";
     const paused = (s.alerts ?? []).some((a) => a.platform === id);
     const dot = document.createElement("span");
-    dot.className = `dot ${paused ? "warn" : p.logged_in ? "ok" : "bad"}`;
+    dot.className = `dot ${paused ? "warn" : p.logged_in || !p.login_required ? "ok" : "neutral"}`;
     const name = document.createElement("span");
     name.textContent = t(p.name || id);
     const tabs = document.createElement("span");
     tabs.className = "tabs";
-    tabs.textContent = paused ? t("已暂停") : p.logged_in ? (p.tab_ids.length ? `${p.tab_ids.length} ${t("页")}` : "—") : t("未登录");
+    tabs.textContent = paused ? t("已暂停") : p.logged_in ? (p.tab_ids.length ? `${p.tab_ids.length} ${t("页")}` : "—") : p.login_required ? t("未登录") : Z("公开可读", "Public");
     const right = document.createElement("span");
-    if (!p.logged_in) {
+    if (!p.logged_in && p.login_required) {
       const a = document.createElement("a");
       a.href = p.login_url;
       a.target = "_blank";
@@ -166,31 +312,53 @@ function render(s: ExtStatus): void {
     list.appendChild(el);
   }
 
-  $("build").textContent = s.build ? `build ${s.build.slice(0, 7)}` : "";
+  $("build").textContent = `v${version}`;
+  $("build").title = s.build;
   const urlInput = $<HTMLInputElement>("backendUrl");
   if (!urlInput.value) urlInput.value = s.backendUrl;
   $("open").onclick = () => chrome.tabs.create({ url: consoleUrl(s.backendUrl) });
 }
 
+let refreshing = false;
 async function refresh(): Promise<void> {
+  if (refreshing) return;
+  refreshing = true;
   try {
-    render(await send<ExtStatus>({ type: "popup.status" }));
-  } catch (e) {
-    $("error").textContent = `${t("无法联系 background")}: ${String(e)}`;
+    const status = await send<ExtStatus | null>({ type: "popup.status" });
+    if (!status) throw new Error("extension unavailable");
+    render(status);
+  } catch {
+    lastRendered = "";
+    $("current").hidden = true;
+    $("alerts").replaceChildren();
+    showAssistant({ connected: false, seen: false, problem: "worker", port: null, backendVersion: null });
+  } finally {
+    refreshing = false;
   }
 }
 
 $("save").addEventListener("click", async () => {
   const backendUrl = $<HTMLInputElement>("backendUrl").value.trim();
   const token = $<HTMLInputElement>("token").value.trim();
-  await send({ type: "popup.save", backendUrl, token });
-  $<HTMLInputElement>("token").value = "";
+  try {
+    await send({ type: "popup.save", backendUrl, token });
+    $<HTMLInputElement>("token").value = "";
+    $("error").textContent = "";
+  } catch {
+    $("error").textContent = t("无法联系 background");
+  }
   setTimeout(refresh, 600);
 });
 
 $("reconnect").addEventListener("click", async () => {
-  await send({ type: "popup.reconnect" });
-  setTimeout(refresh, 600);
+  reconnect.disabled = true;
+  try {
+    if (!current?.connected) await send({ type: "popup.reconnect" });
+    await new Promise(resolve => setTimeout(resolve, 350));
+    await refresh();
+  } catch {
+    await refresh();
+  } finally { reconnect.disabled = false; }
 });
 
 void refresh();

@@ -1,9 +1,9 @@
-"""Turn raw recordings into fixtures that are safe to commit.
+"""Stage scrubbed recordings for review outside the committed fixture directory.
 
 Raw recordings (scripts/sample_*.py) land in backend/tests/fixtures_raw/<platform>/, which is
 git-ignored: they hold real people's ids, names, avatars and comments, and for logged-in
-platforms the recording account's own data. This script writes a scrubbed copy to
-backend/tests/fixtures/<platform>/, which the parser tests read and which is committed.
+platforms the recording account's own data. Review the output under fixtures_review/
+before copying individual approved files into backend/tests/fixtures/<platform>/.
 
 What it does, per platform rule set:
 - user ids -> random numbers of the same length (consistent across files of one run, not
@@ -18,6 +18,7 @@ What it does, per platform rule set:
 
 Usage:
   uv run --project backend python scripts/scrub_fixtures.py bilibili
+  uv run --project backend python scripts/scrub_fixtures.py --structure-only all
 Only platforms with a rule set below are accepted, so nothing is copied unscrubbed.
 """
 
@@ -27,7 +28,6 @@ import argparse
 import json
 import re
 import secrets
-import shutil
 import string
 import sys
 from dataclasses import dataclass, field
@@ -36,8 +36,43 @@ from typing import Any
 
 REPO = Path(__file__).resolve().parent.parent
 RAW = REPO / "backend" / "tests" / "fixtures_raw"
-OUT = REPO / "backend" / "tests" / "fixtures"
+OUT = REPO / "backend" / "tests" / "fixtures_review"
 MAX_LIST = 10
+
+# Only fixed field names survive a structure export. Some payloads use usernames,
+# URLs or account IDs as object keys, so stripping values alone is insufficient.
+SHAPE_KEYS = frozenset({
+    "data", "body", "result", "results", "status", "code", "status_code", "success", "message", "items", "list", "cursor", "has_more", "hasMore",
+    "id", "type", "title", "content", "author", "user", "name", "nickname", "user_id", "uid", "url", "text", "info", "comments", "replies",
+    "comment_count", "reply_count", "likes", "like_count", "create_time", "time", "count", "total", "page", "next", "offset",
+    "video", "image", "images", "media", "detail", "post", "profile", "owner", "header", "tags", "metrics", "note", "note_id",
+    "aweme_id", "cid", "sub_comments", "user_info", "reply_comment", "digg_count", "commentId", "properties", "toolbar",
+    "contents", "continuationItems", "commentThreadRenderer", "commentRenderer", "onResponseReceivedEndpoints",
+})
+PRIVATE_FIELD = re.compile(
+    r"cookie|authorization|session|password|access[-_]?token|refresh[-_]?token|auth_token|csrf"
+    r"|^ct0$|SESSDATA|bili_jct|DedeUserID|sid_guard|^headers$|^request_headers$"
+    r"|feedbackToken|trackingParams|visitorData|loggingDirectives", re.IGNORECASE,
+)
+PRIVATE_TEXT = re.compile(
+    r"SESSDATA|bili_jct|DedeUserID|web_session|sessionid|passport_csrf|sid_guard|csrftoken|ct0|auth_token"
+    r'|"authorization"|"cookie"|"set-cookie"|access[-_]?token|refresh[-_]?token|x-csrf-token|\bbearer\s+\S+', re.IGNORECASE,
+)
+
+
+def structure(value: Any, depth: int = 0) -> Any:
+    """Retain field types and the first list element, never original scalar values."""
+    if depth >= 15:
+        return type(value).__name__
+    if isinstance(value, dict):
+        return {
+            key if key in SHAPE_KEYS else f"field_{i}": structure(item, depth + 1)
+            for i, (key, item) in enumerate(value.items())
+            if not PRIVATE_FIELD.search(key)
+        }
+    if isinstance(value, list):
+        return [structure(value[0], depth + 1)] if value else []
+    return type(value).__name__
 
 
 @dataclass(frozen=True)
@@ -105,6 +140,7 @@ RULES: dict[str, Rules] = {
         avatar_keys=frozenset({"avatarThumbnailUrl"}),
         avatar_url_parents=frozenset({"avatar", "authorThumbnail"}),
         avatar_placeholder="https://yt3.ggpht.com/placeholder.jpg",
+        token_keys=frozenset({"token", "continuation"}),
         clear_keys=frozenset({"shortDescription", "description", "keywords"}),
         clear_parents=frozenset(),
         text_keys={"content": "示例评论"},
@@ -221,6 +257,8 @@ class Scrubber:
         if isinstance(o, dict):
             out = {}
             for k, v in o.items():
+                if PRIVATE_FIELD.search(k):
+                    continue
                 out[self._key(k)] = self._value(parent, k, v, in_avatar or (k in self.r.avatar_url_parents))
             return out
         if isinstance(o, list):
@@ -228,6 +266,9 @@ class Scrubber:
             return [self.r.avatar_placeholder if (in_avatar and _is_url(x)) else self.rewrite(x, parent, in_avatar) for x in items]
         if isinstance(o, str):
             return self.r.avatar_placeholder if (in_avatar and _is_url(o)) else self._replace_all(o)
+        # A string user ID can also appear as an integer in a list or nested event.
+        if type(o) is int and str(o) in self.ids:
+            return int(self.ids[str(o)])
         return o
 
     def _key(self, k: str) -> str:
@@ -303,7 +344,7 @@ def _core(url: str) -> str:
 
 
 def _is_url(v: Any) -> bool:
-    return isinstance(v, str) and (v.startswith("http") or v.startswith("//"))
+    return isinstance(v, str) and v.startswith(("http", "//"))
 
 
 def _id_like(v: Any) -> bool:
@@ -313,7 +354,28 @@ def _id_like(v: Any) -> bool:
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("platform")
+    ap.add_argument("--structure-only", action="store_true", help="Write anonymous shapes only, for one platform or all")
     a = ap.parse_args()
+    if not re.fullmatch("[a-z_]+", a.platform):
+        ap.error("invalid platform name")
+    if a.structure_only:
+        sources = sorted(RAW.iterdir()) if a.platform == "all" else [RAW / a.platform]
+        count = 0
+        for src in sources:
+            if not src.is_dir() or src.is_symlink() or src.is_junction():
+                continue
+            for file in sorted(src.glob("*.json")):
+                if not re.fullmatch("[a-z0-9_]+[.]json", file.name):
+                    sys.exit("refusing an unexpected recording filename")
+                target = OUT / "structures" / src.name / file.name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shape = structure(json.loads(file.read_text(encoding="utf-8")))
+                target.write_text(json.dumps(shape, indent=2) + "\n", encoding="utf-8")
+                count += 1
+        if not count:
+            sys.exit("no recordings found")
+        print(f"{count} structural summaries written to {OUT / 'structures'}")
+        return
     rules = RULES.get(a.platform)
     if rules is None:
         sys.exit(f"no scrub rules for {a.platform!r} yet (have: {', '.join(RULES)}); add a Rules entry before committing its fixtures")
@@ -329,21 +391,16 @@ def main() -> None:
     s.freeze()
     out = {name: json.dumps(s.rewrite(d), ensure_ascii=False, indent=2) + "\n" for name, d in docs.items()}
 
-    leaks = {name: s.leaks(text) for name, text in out.items()}
-    leaks = {n: found for n, found in leaks.items() if found}
-    if leaks:
-        for n, found in leaks.items():
-            print(f"LEAK {n}: {', '.join(found[:8])}{' …' if len(found) > 8 else ''}")
-        sys.exit("refusing to write: originals still present; extend the rules for these fields")
+    unsafe = [name for name, text in out.items() if PRIVATE_TEXT.search(text) or s.leaks(text)]
+    if unsafe:
+        sys.exit(f"refusing to write: possible private data in {len(unsafe)} file(s); review the rules")
 
     dst = OUT / a.platform
-    if dst.exists():
-        shutil.rmtree(dst)
-    dst.mkdir(parents=True)
+    dst.mkdir(parents=True, exist_ok=True)
     for name, text in out.items():
         (dst / name).write_text(text, encoding="utf-8")
         print(f"  {name:24} {(src / name).stat().st_size // 1024:5} KB -> {len(text.encode()) // 1024:4} KB")
-    print(f"{a.platform}: {len(s.ids)} ids, {len(s.names)} names, {s.text_n} texts replaced -> {dst.relative_to(REPO)}")
+    print(f"{a.platform}: {len(s.ids)} ids, {len(s.names)} names, {s.text_n} texts replaced -> {dst}")
 
 
 if __name__ == "__main__":

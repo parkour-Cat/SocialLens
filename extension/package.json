@@ -1,6 +1,6 @@
 {
   "name": "sociallens-extension",
-  "version": "0.1.0",
+  "version": "0.5.1",
   "private": true,
   "description": "SocialLens browser extension: captures and executes requests inside logged-in social media tabs",
   "type": "module",

@@ -1,0 +1,30 @@
+{
+  "url": "https://example.invalid/comments",
+  "_tab": 1,
+  "body": {
+    "onResponseReceivedEndpoints": [
+      {
+        "appendContinuationItemsAction": {
+          "continuationItems": [
+            {"commentThreadRenderer": {"comment": {"commentRenderer": {"commentId": "demo-1", "contentText": {"simpleText": "示例评论 1"}, "authorText": {"simpleText": "示例观众 1"}, "voteCount": {"simpleText": "19"}}}, "replies": {"commentRepliesRenderer": {"continuationCommand": {"token": "demo-replies"}}}}},
+            {"commentRenderer": {"commentId": "demo-2", "contentText": {"simpleText": "示例评论 2"}, "authorText": {"simpleText": "示例观众 2"}, "voteCount": {"simpleText": "18"}}},
+            {"commentRenderer": {"commentId": "demo-3", "contentText": {"simpleText": "示例评论 3"}, "authorText": {"simpleText": "示例观众 3"}, "voteCount": {"simpleText": "17"}}},
+            {"commentRenderer": {"commentId": "demo-4", "contentText": {"simpleText": "示例评论 4"}, "authorText": {"simpleText": "示例观众 4"}, "voteCount": {"simpleText": "16"}}},
+            {"commentRenderer": {"commentId": "demo-5", "contentText": {"simpleText": "示例评论 5"}, "authorText": {"simpleText": "示例观众 5"}, "voteCount": {"simpleText": "15"}}},
+            {"commentRenderer": {"commentId": "demo-6", "contentText": {"simpleText": "示例评论 6"}, "authorText": {"simpleText": "示例观众 6"}, "voteCount": {"simpleText": "14"}}},
+            {"commentRenderer": {"commentId": "demo-7", "contentText": {"simpleText": "示例评论 7"}, "authorText": {"simpleText": "示例观众 7"}, "voteCount": {"simpleText": "13"}}},
+            {"commentRenderer": {"commentId": "demo-8", "contentText": {"simpleText": "示例评论 8"}, "authorText": {"simpleText": "示例观众 8"}, "voteCount": {"simpleText": "12"}}},
+            {"commentRenderer": {"commentId": "demo-9", "contentText": {"simpleText": "示例评论 9"}, "authorText": {"simpleText": "示例观众 9"}, "voteCount": {"simpleText": "11"}}},
+            {"commentRenderer": {"commentId": "demo-10", "contentText": {"simpleText": "示例评论 10"}, "authorText": {"simpleText": "示例观众 10"}, "voteCount": {"simpleText": "10"}}},
+            {"continuationItemRenderer": {"continuationCommand": {"token": "demo-page-2"}}}
+          ]
+        }
+      }
+    ],
+    "commentsHeaderRenderer": {
+      "countText": {
+        "simpleText": "385 Comments"
+      }
+    }
+  }
+}

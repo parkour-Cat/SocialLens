@@ -1,0 +1,68 @@
+{
+  "platform": "bilibili",
+  "post": {
+    "id": "demo-b1",
+    "title": "录屏后怎么加字幕",
+    "metrics": {
+      "comments": 84
+    }
+  },
+  "stats": {
+    "fetched": 7,
+    "top_level_with_text": 5,
+    "replies": 1,
+    "without_text": 1,
+    "reported_total": 84
+  },
+  "collect": {
+    "status": "done",
+    "stopped_by": "limit",
+    "limit": 7,
+    "max_pages": 2,
+    "pages": 1,
+    "complete": false,
+    "post_total": 84
+  },
+  "top_comments": [
+    {
+      "ref": "T1",
+      "author_ref": "A1",
+      "text": "Windows 上怎么单独导出 SRT 字幕？",
+      "likes": 12
+    },
+    {
+      "ref": "T2",
+      "author_ref": "A2",
+      "text": "我只要压进画面，不需要 SRT 文件。",
+      "likes": 7
+    },
+    {
+      "ref": "T3",
+      "author_ref": "A3",
+      "text": "SRT 在哪里导出？我只找到导出视频。",
+      "likes": 3
+    }
+  ],
+  "others": [
+    {
+      "ref": "O1",
+      "author_ref": "A1",
+      "text": "再问一次，求 SRT 导出步骤。",
+      "likes": 1
+    },
+    {
+      "ref": "O2",
+      "author_ref": "A4",
+      "text": "我也想知道怎么导出 SRT。",
+      "likes": 1,
+      "parent_ref": "T1",
+      "reply_to": "A1"
+    },
+    {
+      "ref": "O3",
+      "author_ref": null,
+      "text": "手机版能用吗？",
+      "likes": 0
+    }
+  ]
+}

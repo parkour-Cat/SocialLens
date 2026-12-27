@@ -14,10 +14,27 @@ import { instagramPage } from "./instagram";
 import { linkedinPage } from "./linkedin";
 import { toutiaoPage } from "./toutiao";
 import { xiaohongshuPage } from "./xiaohongshu";
+// scaffold:imports
 import type { PagePlatform } from "./types";
 
-const platforms: PagePlatform[] = [bilibiliPage, xiaohongshuPage, douyinPage, weixinMpPage, kuaishouPage, weixinChannelsPage, youtubePage, xPage, redditPage, zhihuPage, tiktokPage, instagramPage, linkedinPage, toutiaoPage];
+export const pagePlatforms: PagePlatform[] = [
+  bilibiliPage,
+  xiaohongshuPage,
+  douyinPage,
+  weixinMpPage,
+  kuaishouPage,
+  weixinChannelsPage,
+  youtubePage,
+  xPage,
+  redditPage,
+  zhihuPage,
+  tiktokPage,
+  instagramPage,
+  linkedinPage,
+  toutiaoPage,
+  // scaffold:sites
+];
 
 export function pagePlatformActions(): Record<string, string[]> {
-  return Object.fromEntries(platforms.map((p) => [p.id, Object.keys(p.actions)]));
+  return Object.fromEntries(pagePlatforms.map((p) => [p.id, Object.keys(p.actions)]));
 }
