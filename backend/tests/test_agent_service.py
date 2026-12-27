@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import socket
+import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import AsyncMock, Mock
 
@@ -60,6 +61,7 @@ def test_probe_filters_sensitive_fields_and_keeps_unknown_login():
     (httpx.Response(302, headers={"location": "https://example.org"}), "conflict"),
     (httpx.Response(500), "conflict"),
     (httpx.Response(200, text="wrong app"), "conflict"),
+    (httpx.ReadError("reset"), "conflict"),
     (httpx.ReadTimeout("slow"), "timeout"),
     (httpx.ConnectError("stopped"), "offline"),
 ])
@@ -103,6 +105,38 @@ def test_version_does_not_start_or_configure_anything(capsys):
         cli.main(["--version"])
     assert result.value.code == 0
     assert capsys.readouterr().out.strip() == "sociallens " + __version__
+
+
+def test_background_interpreter_can_print_unicode_data_path(monkeypatch, tmp_path):
+    monkeypatch.setenv("SOCIALLENS_DATA_DIR", str(tmp_path / "隔离 data"))
+    with monkeypatch.context() as m:
+        launch = Mock()
+        m.setattr(subprocess, "Popen", launch)
+        service._spawn(17998)
+    command = launch.call_args.args[0]
+    # Exercise the real flags, environment and redirected output without binding
+    # a socket. -I ignores PYTHONUTF8, even if CI sets it for the parent.
+    banner = "import os, sys; assert sys.flags.utf8_mode; print(os.environ['SOCIALLENS_DATA_DIR'])"
+    subprocess.run([*command[:command.index("-m")], "-c", banner],
+                   **launch.call_args.kwargs, check=True, timeout=10)
+
+
+@pytest.mark.parametrize("code,expected,started", [
+    (None, "ready", True),
+    (2, "ready", False),  # The competing launcher won the socket.
+    (3, "start_failed", False),
+])
+def test_reset_during_startup_rechecks_the_child(monkeypatch, code, expected, started):
+    child = Mock()
+    child.poll.return_value = code
+    monkeypatch.setattr(service, "_spawn", Mock(return_value=child))
+    responses = Mock(side_effect=[httpx.ConnectError("offline"), httpx.ReadError("reset"),
+                                  httpx.Response(200, json=status())])
+    monkeypatch.setattr(httpx.Client, "get", responses)
+    result = service.ensure_running(17998)
+    assert result["state"] == expected
+    assert result.get("started", False) is started
+    assert responses.call_count == (2 if code == 3 else 3)
 
 
 def test_real_concurrent_launch_reuse_and_local_stop(monkeypatch, tmp_path, capsys):

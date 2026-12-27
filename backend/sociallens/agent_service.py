@@ -126,6 +126,10 @@ def probe(port: int, *, client: httpx.Client | None = None) -> Report:
         report["state"] = "offline"
     except httpx.TimeoutException:
         report["state"] = "timeout"
+    except httpx.ReadError:
+        # A reset is inconclusive while our own server is starting. An unknown
+        # listener must still block a fresh launch during the initial probe.
+        report["interrupted"] = True
     except (httpx.HTTPError, KeyError, TypeError, AttributeError, ValueError):
         pass
     return report
@@ -137,8 +141,10 @@ def _spawn(port: int) -> subprocess.Popen:
     env.setdefault("SOCIALLENS_HEALTH_INTERVAL_MIN", "0")
     options = ({"creationflags": subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP}
                if os.name == "nt" else {"start_new_session": True})
+    # -I ignores PYTHONUTF8. Even DEVNULL encodes the startup banner, including
+    # data paths that may not be representable in the Windows code page.
     return subprocess.Popen(
-        [sys.executable, "-I", "-m", "sociallens.agent_service", str(port)],
+        [sys.executable, "-I", "-X", "utf8", "-m", "sociallens.agent_service", str(port)],
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
         close_fds=True, cwd=Path(__file__).parent, env=env, **options,
     )
@@ -162,7 +168,7 @@ def ensure_running(port: int = DEFAULT_PORT) -> Report:
             time.sleep(.15)
             current = probe(port, client=client)
             code = child.poll()
-            if current["state"] not in ("offline", "timeout"):
+            if current["state"] not in ("offline", "timeout") and not current.get("interrupted"):
                 return {**current, "started": code is None and current["state"] == "ready"}
             if code not in (None, 2):
                 return {"state": "start_failed", "port": port}
